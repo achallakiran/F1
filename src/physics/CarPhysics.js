@@ -24,6 +24,9 @@ export class CarPhysics {
     this.track = track;
     this.tune = { vmax: 93, accel: 13.5, brake: 38, downforce: 0.0032, steerMax: 0.32 };
     this.assist = ASSIST.medium;
+    this.perf = { power: 1, grip: 1 };   // team / difficulty / upgrade multipliers
+    this.tow = 0;                        // slipstream 0..1 (set by the race each frame)
+    this.dirty = 0;                      // dirty air 0..1
     this.reset();
   }
 
@@ -41,6 +44,7 @@ export class CarPhysics {
     this.lateralG = 0; this.slip = 0; this.drift = 0; this.lockup = 0;
     this.hitWall = 0; this.wallSide = 0; this.kerbHit = 0; this.bottoming = 0; this.light = 0;
     this.brakeHeat = 0; this.input = { throttle: 0, brake: 0, steer: 0 };
+    this.tow = 0; this.dirty = 0;
     this.y = t.surfaceY(p.i, p.d);
   }
 
@@ -75,7 +79,7 @@ export class CarPhysics {
     const dx = this.x - t.X[i], dz = this.z - t.Z[i];
     this.d = dx * -t.TZ[i] + dz * t.TX[i];
     this.surface = t.surfaceType(i, this.d);
-    const grip = GRIP[this.surface];
+    const grip = GRIP[this.surface] * this.perf.grip * (1 - 0.07 * this.dirty);
     const onRoad = this.surface === SURF.ROAD || this.surface === SURF.KERB;
     const effBank = onRoad ? t.BANK[i] : 0;
 
@@ -92,14 +96,15 @@ export class CarPhysics {
     let a = 0;
     if (input.throttle > 0) {
       const curve = 0.9 + 0.1 * Math.sin((this.rpm - 5200) / 7300 * Math.PI);
-      a += input.throttle * tune.accel * curve * Math.max(0, 1 - (vF / tune.vmax) ** 2) * (vF < 0 ? 2 : 1);
+      const vmax = tune.vmax * (0.94 + 0.06 * this.perf.power) * (1 + 0.055 * this.tow);
+      a += input.throttle * tune.accel * this.perf.power * curve * Math.max(0, 1 - (vF / vmax) ** 2) * (vF < 0 ? 2 : 1);
       if (this.shiftT > 0) a *= 0.35;
     }
     if (input.brake > 0) {
       if (vF > 0.5) a -= input.brake * tune.brake * Math.min(1, grip / 1.3);
       else a -= input.brake * 6;
     }
-    a -= 0.00012 * vF * Math.abs(vF);
+    a -= 0.00012 * (1 - 0.35 * this.tow) * vF * Math.abs(vF);
     a -= Math.sign(vF) * 0.4;
     const along = t.TX[i] * fx + t.TZ[i] * fz;
     a -= G * t.TY[i] * Math.sign(along);

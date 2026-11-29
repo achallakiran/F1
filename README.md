@@ -4,7 +4,13 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 3 (driving, cameras, icon HUD)
+## Status: Phase 4 (race core)
+- Full races: 10-car field (player + 9 AI teams), 3 / 5 / 7 laps, Easy / Medium / Hard AI, chosen in the garage.
+- AI: racing line + speed plan per track, team-based pace, overtaking, side-by-side space, defending by line, start reactions, occasional mistakes.
+- Racing: car-to-car contact, slipstream on straights, dirty air in corners, track-limits warnings with +5 s penalties.
+- HUD: position, lap x/N, timing tower with gaps, minimap with banked sections, position/final-lap/limits banners, chequered flag, results with upgrade points.
+
+## Phase 3 (driving, cameras, icon HUD)
 - Icon-only race controls (steer, brake, throttle, pause, camera) in one SVG style; icons in pause menu and garage.
 - Five camera views via the camera icon: chase, high chase, cockpit (onboard), TV trackside towers, top-down. Choice is remembered.
 - Driving: automatic 8-speed gearbox with gear + rev readout, weight transfer (trail braking), catchable oversteer, kerb strikes, steering assist Low / Medium / High.

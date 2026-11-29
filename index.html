@@ -58,6 +58,12 @@
       </symbol>
       <symbol id="i-prev" viewBox="0 0 48 48"><path d="M30 6 L12 24 L30 42" fill="none" stroke="currentColor" stroke-width="6"/></symbol>
       <symbol id="i-next" viewBox="0 0 48 48"><path d="M18 6 L36 24 L18 42" fill="none" stroke="currentColor" stroke-width="6"/></symbol>
+      <symbol id="i-retire" viewBox="0 0 48 48"><path d="M10 10 L38 38 M38 10 L10 38" stroke="currentColor" stroke-width="6"/></symbol>
+      <symbol id="i-trophy" viewBox="0 0 48 48">
+        <path d="M14 6 H34 V18 Q34 28 24 30 Q14 28 14 18 Z" fill="currentColor"/>
+        <path d="M14 10 H7 V15 Q7 21 14 21 M34 10 H41 V15 Q41 21 34 21" fill="none" stroke="currentColor" stroke-width="3"/>
+        <path d="M21 30 H27 V36 H33 V42 H15 V36 H21 Z" fill="currentColor"/>
+      </symbol>
       <symbol id="i-go" viewBox="0 0 48 48"><path d="M8 10 L26 24 L8 38 Z M24 10 L42 24 L24 38 Z" fill="currentColor"/></symbol>
     </defs>
   </svg>
@@ -68,7 +74,7 @@
     <div id="hud">
       <div class="topbar">
         <div class="chip crumb"><span>PADDOCK</span><b>GARAGE</b></div>
-        <div class="chip build">BUILD 0.3 · PHASE 3</div>
+        <div class="chip build">BUILD 0.4 · PHASE 4</div>
       </div>
 
       <div class="teamcard">
@@ -89,8 +95,12 @@
       </div>
 
       <div class="launch">
+        <div class="racepick">
+          <div class="seg" id="lapPick"><label>LAPS</label></div>
+          <div class="seg" id="diffPick"><label>AI</label></div>
+        </div>
         <div class="trackpick" id="trackPick"></div>
-        <button class="drive" id="driveBtn"><span>DRIVE</span><svg><use href="#i-go"/></svg></button>
+        <button class="drive" id="driveBtn"><span>RACE</span><svg><use href="#i-go"/></svg></button>
       </div>
 
       <div class="hint" id="hint">DRAG TO ORBIT</div>
@@ -99,12 +109,15 @@
     <div id="dhud" class="hidden">
       <canvas id="speedLines"></canvas>
       <div class="laps">
-        <div class="lapno"><b id="lapNo">LAP –</b><span id="trackName">TRACK</span></div>
+        <div class="posrow"><b id="posNo">P–</b><span id="posOf">/10</span>
+          <div class="lapc"><span>LAP</span><b id="lapNo">–</b></div></div>
         <div class="laptime" id="lapTime">0:00.000</div>
-        <div class="lapsub"><span>LAST <b id="lapLast">–</b></span><span>BEST <b id="lapBest">–</b></span></div>
+        <div class="lapsub"><span>LAST <b id="lapLast">–</b></span><span>BEST <b id="lapBest">–</b></span><span id="penChip" class="pen"></span></div>
       </div>
+      <div class="tower" id="tower"></div>
+      <div class="minimap"><canvas id="minimap" width="220" height="220"></canvas><div class="bankchip" id="bankChip">BANK 0°</div></div>
+      <div class="banner" id="banner"></div>
       <div class="topright">
-        <div class="bankchip" id="bankChip">BANK 0°</div>
         <button class="hudbtn" id="camBtn" aria-label="Change camera"><svg><use href="#i-cam"/></svg></button>
         <button class="hudbtn" id="pauseBtn" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
       </div>
@@ -126,11 +139,19 @@
       <div class="pausemenu hidden" id="pauseMenu">
         <div class="pm-title">PAUSED</div>
         <button id="pmResume"><svg><use href="#i-play"/></svg>RESUME</button>
-        <button id="pmRestart"><svg><use href="#i-restart"/></svg>RESTART</button>
+        <button id="pmRestart"><svg><use href="#i-restart"/></svg>RESTART RACE</button>
         <button id="pmRecover"><svg><use href="#i-recover"/></svg>RESET CAR TO TRACK</button>
         <button id="pmAssist"><svg><use href="#i-wheel"/></svg>STEERING ASSIST: <b id="assistName">MEDIUM</b></button>
         <button id="pmTrack"><svg><use href="#i-flag"/></svg>SWITCH TRACK</button>
+        <button id="pmRetire"><svg><use href="#i-retire"/></svg>RETIRE</button>
         <button id="pmGarage"><svg><use href="#i-garage"/></svg>BACK TO GARAGE</button>
+      </div>
+      <div class="results hidden" id="results">
+        <div class="res-head"><svg><use href="#i-trophy"/></svg><div><b id="resTitle">RACE RESULT</b><span id="resSub">TRACK · 3 LAPS</span></div></div>
+        <div class="res-table" id="resTable"></div>
+        <div class="res-foot"><span id="resPoints">+0 UPGRADE POINTS</span>
+          <button id="resAgain"><svg><use href="#i-restart"/></svg>RACE AGAIN</button>
+          <button id="resGarage"><svg><use href="#i-garage"/></svg>GARAGE</button></div>
       </div>
     </div>
   </div>

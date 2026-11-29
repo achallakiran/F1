@@ -1,0 +1,106 @@
+// AI driver: follows the racing line and speed plan, races other cars.
+// Character comes from team stats + difficulty: pace, consistency (mistakes),
+// aggression (how early it pulls out to pass) and start reaction.
+
+export const DIFFICULTY = {
+  easy:   { id: 'easy',   name: 'EASY',   pace: 0.86,  mistake: 0.10, react: [0.35, 0.9], aggression: 0.5 },
+  medium: { id: 'medium', name: 'MEDIUM', pace: 0.925, mistake: 0.05, react: [0.2, 0.55], aggression: 0.75 },
+  hard:   { id: 'hard',   name: 'HARD',   pace: 0.975, mistake: 0.02, react: [0.12, 0.32], aggression: 1 },
+};
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export class AIDriver {
+  constructor(entry, race, diff, rnd) {
+    this.e = entry;
+    this.race = race;
+    this.diff = diff;
+    const st = entry.team.stats;
+    const skill = (st.power + st.aero + st.grip) / 30;          // 0.6 .. 0.83
+    this.pace = diff.pace * (0.975 + 0.04 * (skill - 0.7)) + (rnd() - 0.5) * 0.008;
+    this.consistency = 1 - diff.mistake * (1.3 - st.reliability / 10);
+    this.aggression = diff.aggression * (0.8 + rnd() * 0.4);
+    this.startDelay = diff.react[0] + rnd() * (diff.react[1] - diff.react[0]);
+    this.lane = 0;
+    this.mistakeT = 0;
+    this.cornerArmed = true;
+    this.rnd = rnd;
+  }
+
+  input(dt) {
+    const e = this.e, p = e.physics, R = this.race, t = R.track;
+    const N = t.N, L = t.length;
+    const v = Math.max(0, p.speed);
+    if (R.raceTime < this.startDelay) return { throttle: 0, brake: 1, steer: 0 };
+
+    const i = p.i;
+    const look = Math.round(10 + v * 0.42);
+    const li = t.idx(i + look);
+    const hw = t.HW[li];
+    const lineOff = R.line[li];
+
+    // ---- traffic ----
+    let laneTarget = 0;
+    let vCap = Infinity;
+    const myS = i * t.spacing;
+    for (const o of R.cars) {
+      if (o === e || o.retired) continue;
+      let ds = o.physics.i * t.spacing - myS;
+      if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
+      const od = o.physics.d;
+      if (ds > 0 && ds < 42) {
+        const myPath = lineOff + this.lane;
+        if (Math.abs(od - myPath) < 2.5) {
+          const closing = v - Math.max(0, o.physics.speed);
+          const left = od - (-hw + 1.2), right = (hw - 1.2) - od;
+          const side = right > left ? 1 : -1;
+          const room = Math.max(left, right);
+          if ((closing > 1.5 * (1.2 - this.aggression) || ds < 14) && room > 3.2) {
+            laneTarget = od + side * 3.1 - lineOff;
+          } else {
+            vCap = Math.min(vCap, Math.max(0, o.physics.speed) + (ds - 11) * 0.6);
+          }
+        }
+      } else if (ds > -7 && ds <= 0 && Math.abs(od - p.d) < 2.8) {
+        // alongside: keep space
+        laneTarget += Math.sign(p.d - od || 1) * (2.8 - Math.abs(od - p.d));
+      }
+    }
+    this.lane += (laneTarget - this.lane) * Math.min(1, dt * 1.6);
+    const targetD = clamp(lineOff + this.lane, -hw + 1.1, hw - 1.1);
+
+    // ---- steering toward a point ahead on the chosen line ----
+    const [tx, , tz] = t.point(li, targetD);
+    const want = Math.atan2(-(tx - p.x), -(tz - p.z));
+    let diff = want - p.heading;
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    const steer = clamp(-diff * 3.2, -1, 1);
+
+    // ---- speed ----
+    let pace = this.pace;
+    if (e.finished) pace *= 0.55;                     // cool-down lap
+    if (this.diff.id === 'easy' && R.player && !R.player.finished) {
+      // very light rubber band on Easy only
+      const gap = e.prog - R.player.prog;
+      if (gap > 250) pace *= 0.95; else if (gap < -400) pace *= 1.03;
+    }
+    // Mistakes: occasionally brake late for a corner
+    const vNow = R.plan[t.idx(i + Math.round(v * 0.12))];
+    const vFar = R.plan[t.idx(i + 70)];
+    if (vFar < v * 0.75) {
+      if (this.cornerArmed) {
+        this.cornerArmed = false;
+        if (this.rnd() > this.consistency) this.mistakeT = 1.6;
+      }
+    } else if (vFar > v * 0.95) this.cornerArmed = true;
+    if (this.mistakeT > 0) { this.mistakeT -= dt; pace *= 1.1; }
+
+    let vt = Math.min(vNow * pace, vCap);
+    // Do not chase the plan while sliding or off the road
+    if (p.surface === 2 || p.surface === 3) vt = Math.min(vt, 30);
+    const throttle = v < vt - 0.6 ? 1 : v < vt + 0.4 ? 0.35 : 0;
+    const brake = v > vt + 1.2 ? clamp((v - vt) / 5, 0.2, 1) : 0;
+    return { throttle, brake, steer };
+  }
+}

@@ -1,0 +1,550 @@
+// Race scene: 10 cars on a generated track. Player + 9 AI, start lights,
+// laps, positions, gaps, contact, slipstream, track limits, chequered flag.
+// Five camera views follow the player; voxel effects run for nearby cars.
+import * as THREE from 'three';
+import { Track, SURF } from '../tracks/Track.js';
+import { buildTrack } from '../tracks/buildTrack.js';
+import { buildCar } from '../cars/carModel.js';
+import { CarPhysics, ASSIST } from '../physics/CarPhysics.js';
+import { VoxelParticles, SkidMarks } from '../fx/effects.js';
+import { computeRacingLine, computeSpeedPlan } from '../race/racingLine.js';
+import { AIDriver, DIFFICULTY } from '../race/ai.js';
+import { TEAMS } from '../cars/teams.js';
+
+const tmpM = new THREE.Matrix4();
+const V = () => new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+const CAR_LEN = 5.2, CAR_W = 1.95;
+
+export const CAMERAS = [
+  { id: 'chase', name: 'CHASE' },
+  { id: 'high', name: 'HIGH CHASE' },
+  { id: 'cockpit', name: 'COCKPIT' },
+  { id: 'tv', name: 'TV CAMERA' },
+  { id: 'top', name: 'TOP DOWN' },
+];
+
+const WHEELS = [
+  { id: 'fl', p: new THREE.Vector3(-0.85, 0.02, -1.6), rear: false },
+  { id: 'fr', p: new THREE.Vector3(0.85, 0.02, -1.6), rear: false },
+  { id: 'rl', p: new THREE.Vector3(-0.9, 0.02, 1.6), rear: true },
+  { id: 'rr', p: new THREE.Vector3(0.9, 0.02, 1.6), rear: true },
+];
+export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } },
+};
+const code = (name) => name.split(' ').pop().slice(0, 3).toUpperCase();
+
+function seeded(seed) { let a = seed % 2147483647 || 1; return () => ((a = (a * 16807) % 2147483647) / 2147483647); }
+
+export class RaceScene {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.3, 3600);
+    this.orientation = 'landscape';
+    this.scene.add(new THREE.HemisphereLight(0xdfeaff, 0x5a6a40, 1.1));
+    this.sun = new THREE.DirectionalLight(0xfff4e0, 2.4);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    const sc = this.sun.shadow.camera;
+    sc.left = -22; sc.right = 22; sc.top = 22; sc.bottom = -22; sc.near = 10; sc.far = 200;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target);
+
+    this.smoke = new VoxelParticles(320, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), { grow: true, spin: 0.8 });
+    this.debris = new VoxelParticles(260, new THREE.MeshLambertMaterial(), { spin: 6 });
+    this.sparks = new VoxelParticles(200, new THREE.MeshBasicMaterial({ toneMapped: false }), { spin: 10 });
+    this.skids = new SkidMarks(1200);
+    this.scene.add(this.smoke.mesh, this.debris.mesh, this.sparks.mesh, this.skids.mesh);
+
+    this.camPos = V(); this.camLook = V(); this.camUp = UP.clone();
+    this.paused = false;
+    this.listeners = {};
+    this.camIndex = Math.max(0, CAMERAS.findIndex((c) => c.id === store.get('vgp.cam', 'chase')));
+    this.assistId = store.get('vgp.assist', 'medium');
+    if (!ASSIST[this.assistId]) this.assistId = 'medium';
+    this.blendT = 0; this.tvSide = 1; this.emitAcc = 0;
+    this.autopilot = false;
+    this.cars = [];
+  }
+
+  on(evt, fn) { this.listeners[evt] = fn; }
+  emit(evt, ...a) { this.listeners[evt]?.(...a); }
+
+  get cameraMode() { return CAMERAS[this.camIndex]; }
+  cycleCamera() {
+    this.camIndex = (this.camIndex + 1) % CAMERAS.length;
+    store.set('vgp.cam', this.cameraMode.id);
+    this.blendT = this.cameraMode.id === 'tv' ? 0 : 0.6;
+    this.tvAnchor = null;
+    return this.cameraMode;
+  }
+  cycleAssist() {
+    const ids = Object.keys(ASSIST);
+    this.assistId = ids[(ids.indexOf(this.assistId) + 1) % ids.length];
+    store.set('vgp.assist', this.assistId);
+    if (this.player) this.player.physics.assist = ASSIST[this.assistId];
+    return ASSIST[this.assistId];
+  }
+  get physics() { return this.player.physics; }
+
+  // ---------------- setup ----------------
+  load(def, playerTeam, opts = {}) {
+    if (this.built) {
+      this.scene.remove(this.built.group, this.built.sky);
+      this.built.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    }
+    for (const c of this.cars) this.scene.remove(c.model.root);
+    if (this.flag) this.scene.remove(this.flag);
+
+    this.def = def;
+    this.laps = opts.laps || 3;
+    this.difficulty = DIFFICULTY[opts.difficulty] || DIFFICULTY.medium;
+    this.track = new Track(def);
+    this.built = buildTrack(this.track);
+    this.scene.add(this.built.group, this.built.sky);
+    this.scene.fog = new THREE.Fog(def.theme.fog, 260, 2300);
+    this.scene.background = new THREE.Color(def.theme.fog);
+    this.line = computeRacingLine(this.track, { margin: def.style === 'oval' ? 2.0 : 1.4 });
+    this.plan = computeSpeedPlan(this.track, this.line).v;
+    this.flag = this.buildFlag();
+    this.scene.add(this.flag);
+
+    this.cars = TEAMS.map((team) => {
+      const model = buildCar(team);
+      this.scene.add(model.root);
+      const physics = new CarPhysics(this.track);
+      return { team, model, physics, code: code(team.driver), isPlayer: team.id === playerTeam.id, q: new THREE.Quaternion() };
+    });
+    this.player = this.cars.find((c) => c.isPlayer);
+    this.restart();
+  }
+
+  restart() {
+    const rnd = seeded(Date.now() & 0xffff);
+    // Grid: AI ordered by team rating with a small shuffle, player starts P6
+    const rating = (t) => t.stats.power + t.stats.aero + t.stats.grip + rnd() * 3;
+    const ai = this.cars.filter((c) => !c.isPlayer).sort((a, b) => rating(b.team) - rating(a.team));
+    const order = ai.slice(0, 5).concat([this.player], ai.slice(5));
+    order.forEach((c, slot) => {
+      c.slot = slot;
+      c.physics.reset(slot);
+      c.physics.assist = c.isPlayer ? ASSIST[this.assistId] : ASSIST.high;
+      const st = c.team.stats;
+      c.physics.perf = c.isPlayer
+        ? { power: 0.97 + st.power * 0.006, grip: 0.98 + st.grip * 0.004 }
+        : { power: 0.96 + st.power * 0.008, grip: 1.0 };
+      c.ai = c.isPlayer ? null : new AIDriver(c, this, this.difficulty, rnd);
+      Object.assign(c, {
+        lap: 0, prevI: c.physics.i, marks: [false, false, false], lapStart: 0, last: null, best: null,
+        finished: false, finishTime: null, retired: false, prog: 0, cpIdx: -1, cpTime: 0, gap: 0,
+        warnings: 0, penalty: 0, offTrack: false, limitT: 0, pos: slot + 1,
+      });
+      c.q.identity();
+    });
+    this.time = 0;
+    this.raceTime = 0;
+    this.started = false;
+    this.leaderTimes = new Map();
+    this.lights = { t: 0, phase: 'on', lit: 0 };
+    this.leaderFinished = false;
+    this.playerFinishedAt = null;
+    this.flag.visible = false;
+    this.snapCamera = true;
+    this.smoke.clear(); this.debris.clear(); this.sparks.clear(); this.skids.clear();
+    for (const pod of this.built.lamps) for (const l of pod) l.material.emissiveIntensity = 0;
+    this.updateProgress();
+    this.sortPositions();
+    this.place(0);
+  }
+
+  buildFlag() {
+    const g = new THREE.Group();
+    const t = this.track, f = t.frame(0);
+    const span = t.HW[0] + 3;
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3, 0.12), new THREE.MeshStandardMaterial({ color: 0xdddddd }));
+    pole.position.y = 1.5;
+    g.add(pole);
+    this.flagCells = [];
+    const mats = [new THREE.MeshStandardMaterial({ color: 0x111111 }), new THREE.MeshStandardMaterial({ color: 0xf4f4f4 })];
+    for (let x = 0; x < 6; x++) for (let y = 0; y < 4; y++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.04), mats[(x + y) & 1]);
+      m.position.set(0.2 + x * 0.3, 2.85 - y * 0.3, 0);
+      g.add(m); this.flagCells.push([m, x]);
+    }
+    g.position.set(f.cx + f.rx * (span - 1.2), f.cy + 8.9, f.cz + f.rz * (span - 1.2));
+    g.rotation.y = Math.atan2(f.tx, f.tz) + Math.PI / 2;
+    return g;
+  }
+
+  setOrientation(o, w, h) {
+    this.orientation = o;
+    this.camera.aspect = w / h;
+    this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+  }
+
+  // ---------------- race logic ----------------
+  updateLights(dt) {
+    const L = this.lights;
+    if (L.phase === 'go') return true;
+    L.t += dt;
+    const lit = Math.min(5, Math.floor(L.t / 0.8));
+    if (lit !== L.lit) {
+      L.lit = lit;
+      this.built.lamps.forEach((pod, k) => pod.forEach((l) => { l.material.emissiveIntensity = k < lit ? 4 : 0; }));
+      this.emit('lights', lit);
+    }
+    if (L.t > 0.8 * 5 + 0.9) {
+      this.built.lamps.forEach((pod) => pod.forEach((l) => { l.material.emissiveIntensity = 0; }));
+      L.phase = 'go';
+      this.started = true;
+      this.emit('lights', 'go');
+      return true;
+    }
+    return false;
+  }
+
+  autoInput(c) {
+    // Player autopilot for tests uses the AI driver at full pace
+    if (!c.autoAI) c.autoAI = new AIDriver(c, this, { ...DIFFICULTY.hard, mistake: 0 }, Math.random);
+    return c.autoAI.input(1 / 60);
+  }
+
+  step(dt, input) {
+    const go = this.updateLights(dt);
+    this.time += dt;
+    for (const c of this.cars) c.physics.revving = !go;
+    if (!go) return;
+    this.raceTime += dt;
+    this.updateSlipstream(dt);
+    const h = dt / 2;
+    for (const c of this.cars) {
+      if (c.retired) continue;
+      let inp;
+      if (c.isPlayer) inp = (this.autopilot || c.finished) ? this.autoInput(c) : input;
+      else inp = c.ai.input(dt);
+      c.physics.update(h, inp);
+      c.physics.update(h, inp);
+    }
+    this.resolveContacts();
+    this.updateProgress();
+    this.trackLimits(dt);
+    this.sortPositions();
+  }
+
+  updateSlipstream(dt) {
+    const t = this.track, L = t.length;
+    for (const c of this.cars) {
+      let tow = 0, dirty = 0;
+      const myS = c.physics.i * t.spacing;
+      for (const o of this.cars) {
+        if (o === c || o.retired) continue;
+        let ds = o.physics.i * t.spacing - myS;
+        if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
+        if (ds < 4 || ds > 32 || Math.abs(o.physics.d - c.physics.d) > 2.6) continue;
+        const straight = Math.abs(t.K[c.physics.i]) < 1 / 450;
+        if (straight) tow = Math.max(tow, 1 - ds / 32);
+        else if (ds < 18) dirty = Math.max(dirty, 1 - ds / 18);
+      }
+      c.physics.tow += (tow - c.physics.tow) * Math.min(1, dt * 3);
+      c.physics.dirty += (dirty - c.physics.dirty) * Math.min(1, dt * 3);
+    }
+  }
+
+  resolveContacts() {
+    const t = this.track, L = t.length;
+    const cs = this.cars.filter((c) => !c.retired);
+    for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
+      const A = cs[a].physics, B = cs[b].physics;
+      let ds = B.i * t.spacing - A.i * t.spacing;
+      if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
+      const dd = B.d - A.d;
+      if (Math.abs(ds) >= CAR_LEN || Math.abs(dd) >= CAR_W) continue;
+      const penL = CAR_LEN - Math.abs(ds), penD = CAR_W - Math.abs(dd);
+      const rel = Math.abs(A.speed - B.speed);
+      if (penD < penL * 0.55) {
+        // Side by side: push apart sideways, bleed a little speed
+        const s = Math.sign(dd) || 1;
+        this.nudge(A, -s * penD / 2); this.nudge(B, s * penD / 2);
+        A.vR = 0; B.vR = 0;
+        this.scaleSpeed(A, 0.995); this.scaleSpeed(B, 0.995);
+        A.hitWall = Math.max(A.hitWall, 0.35); B.hitWall = Math.max(B.hitWall, 0.35);
+        A.wallSide = s; B.wallSide = -s;
+      } else {
+        // Nose to tail: the car behind loses speed, the one ahead gets a shove
+        const [rear, front] = ds > 0 ? [A, B] : [B, A];
+        const fwdPush = penL;
+        rear.x -= -Math.sin(rear.heading) * fwdPush; rear.z -= -Math.cos(rear.heading) * fwdPush;
+        if (rear.speed > front.speed) {
+          const vr = rear.speed, vf = front.speed;
+          this.setSpeed(rear, vf - 1 - rel * 0.2);
+          this.setSpeed(front, vf + (vr - vf) * 0.35);
+          if (rel > 9) { front.drift = 1; front.heading += (Math.random() - 0.5) * 0.4; }
+          rear.hitWall = Math.max(rear.hitWall, Math.min(1, rel / 12));
+          front.hitWall = Math.max(front.hitWall, Math.min(1, rel / 12));
+          rear.wallSide = 0; front.wallSide = 0;
+        }
+      }
+    }
+  }
+  nudge(p, d) { p.x += -this.track.TZ[p.i] * d; p.z += this.track.TX[p.i] * d; }
+  setSpeed(p, v) {
+    const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading);
+    p.vx = fx * Math.max(0, v); p.vz = fz * Math.max(0, v); p.speed = Math.max(0, v);
+  }
+  scaleSpeed(p, k) { p.vx *= k; p.vz *= k; p.speed *= k; }
+
+  updateProgress() {
+    const t = this.track, N = t.N, L = t.length;
+    for (const c of this.cars) {
+      const i = c.physics.i;
+      for (let q = 0; q < 3; q++) if (Math.abs(i - Math.round((q + 1) * N / 4)) < 40) c.marks[q] = true;
+      if (c.prevI > N - 80 && i < 80 && this.started) {
+        if (c.lap === 0) { c.lap = 1; c.lapStart = this.raceTime; if (c.isPlayer) this.emit('lap', c); }
+        else if (c.marks.every(Boolean)) {
+          const lt = this.raceTime - c.lapStart;
+          c.last = lt; c.best = c.best === null ? lt : Math.min(c.best, lt);
+          c.lapStart = this.raceTime; c.marks = [false, false, false];
+          if (!c.finished && c.lap >= this.laps) {
+            c.finished = true;
+            c.finishTime = this.raceTime + c.penalty;
+            if (!this.leaderFinished) { this.leaderFinished = true; this.flag.visible = true; this.emit('chequered', c); }
+            if (c.isPlayer) { this.playerFinishedAt = this.time; this.emit('finish', c); }
+          }
+          c.lap++;
+          if (c.isPlayer) this.emit('lap', c);
+        }
+      }
+      c.prevI = i;
+      if (c.finished) c.prog = this.laps * L + 1e6 - c.finishTime;
+      else if (c.lap === 0) c.prog = i > N / 2 ? i * t.spacing - L : i * t.spacing;
+      else c.prog = (c.lap - 1) * L + i * t.spacing;
+      // timing checkpoints every 20 m of race distance
+      const cp = Math.floor((c.finished ? this.laps * L : c.prog) / 20);
+      if (cp !== c.cpIdx && !c.finished) {
+        c.cpIdx = cp; c.cpTime = this.raceTime;
+        if (!this.leaderTimes.has(cp)) this.leaderTimes.set(cp, this.raceTime);
+      }
+    }
+  }
+
+  sortPositions() {
+    const L = this.track.length;
+    const sorted = this.cars.slice().sort((a, b) => {
+      if (a.retired !== b.retired) return a.retired ? 1 : -1;
+      if (a.finished && b.finished) return a.finishTime - b.finishTime;
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      return b.prog - a.prog;
+    });
+    const leader = sorted[0];
+    sorted.forEach((c, k) => {
+      const prev = c.pos;
+      c.pos = k + 1;
+      if (c.isPlayer && prev !== c.pos && this.started) this.emit('position', c.pos, prev);
+      if (c === leader) c.gap = 0;
+      else if (c.finished) c.gap = c.finishTime - leader.finishTime;
+      else if (leader.prog - c.prog > L && !leader.finished) c.gap = -Math.floor((leader.prog - c.prog) / L);
+      else c.gap = c.cpTime - (this.leaderTimes.get(c.cpIdx) ?? c.cpTime) + c.penalty;
+    });
+    this.order = sorted;
+  }
+
+  trackLimits(dt) {
+    const c = this.player, p = c.physics, t = this.track;
+    if (!this.started || c.finished) return;
+    c.limitT = Math.max(0, c.limitT - dt);
+    const sd = p.d >= 0 ? t.right : t.left;
+    const edge = t.HW[p.i] + sd.kw[p.i] + 1.1;
+    const corner = sd.kw[p.i] > 0;
+    if (corner && Math.abs(p.d) > edge && p.speed > 15) c.offTrack = true;
+    if (c.offTrack && Math.abs(p.d) < t.HW[p.i]) {
+      c.offTrack = false;
+      if (c.limitT <= 0) {
+        c.limitT = 3;
+        c.warnings++;
+        const pen = c.warnings % 3 === 0;
+        if (pen) c.penalty += 5;
+        this.emit('limits', c.warnings, pen, c.penalty);
+      }
+    }
+  }
+
+  retire() { this.player.retired = true; this.emit('finish', this.player); }
+
+  results() {
+    const leader = this.order[0];
+    return this.order.map((c) => ({
+      pos: c.pos, team: c.team, code: c.code, driver: c.team.driver, isPlayer: c.isPlayer,
+      finished: c.finished, retired: c.retired, best: c.best, penalty: c.penalty,
+      time: c.finished ? c.finishTime : null,
+      gap: c === leader ? 0 : c.finished ? c.finishTime - leader.finishTime : null,
+      lapsDown: !c.finished && leader.finished ? Math.max(0, this.laps - c.lap + 1) : 0,
+      points: c.retired ? 0 : POINTS[c.pos - 1] || 0,
+    }));
+  }
+
+  // ---------------- effects ----------------
+  updateEffects(dt) {
+    this.emitAcc += dt;
+    const tick = this.emitAcc > 1 / 40;
+    if (tick) this.emitAcc = 0;
+    const camP = this.camera.position;
+    for (const c of this.cars) {
+      const p = c.physics, root = c.model.root;
+      const near = root.position.distanceTo(camP) < 90;
+      c.model.setBrakeGlow(near ? p.brakeHeat * 1.4 - 0.15 : 0);
+      if (!near) { for (const w of WHEELS) this.skids.lift(c.code + w.id); continue; }
+      const sp = Math.max(0, p.speed);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(c.q);
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(c.q);
+      const vel = new THREE.Vector3(p.vx, 0, p.vz);
+      const wpos = WHEELS.map((w) => w.p.clone().applyMatrix4(root.matrixWorld));
+      const onRoad = p.surface === SURF.ROAD || p.surface === SURF.KERB;
+      WHEELS.forEach((w, k) => {
+        const rearSlide = w.rear && (p.drift > 0.12 || (p.slip > 0.5 && sp > 20));
+        const frontSlide = !w.rear && (p.lockup || p.slip > 0.45);
+        if (onRoad && sp > 6 && (rearSlide || frontSlide)) {
+          this.skids.add(c.code + w.id, wpos[k], up, w.rear ? 0.38 : 0.3);
+          if (tick) this.smoke.spawn(wpos[k].x, wpos[k].y + 0.2, wpos[k].z,
+            vel.x * 0.25 + (Math.random() - 0.5) * 2, 1 + Math.random(), vel.z * 0.25 + (Math.random() - 0.5) * 2,
+            1.1 + Math.random() * 0.6, 0.35 + Math.random() * 0.25, Math.random() < 0.5 ? 0xc9ccd0 : 0xd8dadd);
+        } else this.skids.lift(c.code + w.id);
+      });
+      if (tick && sp > 4 && (p.surface === SURF.GRAVEL || p.surface === SURF.GRASS)) {
+        const cols = p.surface === SURF.GRAVEL ? [0xd8c38c, 0xbfa874, 0x9a8862] : [0x4f9a3a, 0x6b4a2b, 0x3e7e2e];
+        for (let k = 0; k < Math.min(6, 1 + sp / 10); k++) {
+          const w = wpos[2 + (k & 1)];
+          const back = fwd.clone().multiplyScalar(-(2 + Math.random() * sp * 0.25));
+          this.debris.spawn(w.x, w.y + 0.15, w.z, back.x + (Math.random() - 0.5) * 3, 2 + Math.random() * 4, back.z + (Math.random() - 0.5) * 3,
+            0.7 + Math.random() * 0.4, 0.09 + Math.random() * 0.1, cols[k % 3], 14);
+        }
+        if (p.surface === SURF.GRAVEL) {
+          const w = wpos[2];
+          this.smoke.spawn(w.x, w.y + 0.3, w.z, (Math.random() - 0.5), 0.8, (Math.random() - 0.5), 1.3, 0.5, 0xd9c99d);
+        }
+      }
+      const sparkAt = (pt, n, spread) => {
+        for (let k = 0; k < n; k++) this.sparks.spawn(pt.x, pt.y + 0.1, pt.z,
+          vel.x * 0.6 + (Math.random() - 0.5) * spread, 1 + Math.random() * 3, vel.z * 0.6 + (Math.random() - 0.5) * spread,
+          0.25 + Math.random() * 0.3, 0.05 + Math.random() * 0.04, Math.random() < 0.6 ? 0xffb02e : 0xfff1a8, 9);
+      };
+      if (p.hitWall > 0.4 && sp > 8) {
+        const side = new THREE.Vector3(p.wallSide, 0, p.wallSide ? 0 : -1.8).applyQuaternion(c.q);
+        sparkAt(root.position.clone().add(side), 3, 6);
+      }
+      if (tick && p.bottoming > 0.1 && sp > 40) sparkAt(root.position.clone().addScaledVector(fwd, 0.4), Math.ceil(p.bottoming * 4), 3);
+    }
+    this.smoke.update(dt); this.debris.update(dt); this.sparks.update(dt);
+  }
+
+  // ---------------- cars + camera ----------------
+  poseCar(c, dt) {
+    const p = c.physics, t = this.track, j = p.j ?? p.i;
+    const f = t.frame(j);
+    const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading);
+    const along = f.tx * fx + f.tz * fz;
+    const F = new THREE.Vector3(fx, f.ty * along, fz).normalize();
+    let U = new THREE.Vector3(f.nx, f.ny, f.nz);
+    const R = new THREE.Vector3().crossVectors(F, U).normalize();
+    U = new THREE.Vector3().crossVectors(R, F).normalize();
+    tmpM.makeBasis(R, U, F.clone().negate());
+    const q = new THREE.Quaternion().setFromRotationMatrix(tmpM);
+    if (this.snapCamera) c.q.copy(q); else c.q.slerp(q, 1 - Math.exp(-dt * 14));
+    c.model.root.quaternion.copy(c.q);
+    c.model.root.position.set(p.x, p.y, p.z);
+    c.model.root.updateMatrixWorld();
+    c.model.update(p.distance, -p.steer, false, this.time);
+  }
+
+  place(dt) {
+    for (const c of this.cars) this.poseCar(c, dt);
+    const pc = this.player, p = pc.physics, t = this.track, j = p.j ?? p.i;
+    const mode = this.cameraMode.id;
+    const cu = new THREE.Vector3(0, 1, 0).applyQuaternion(pc.q);
+    const cf = new THREE.Vector3(0, 0, -1).applyQuaternion(pc.q);
+    const pos = pc.model.root.position;
+    const portrait = this.orientation === 'portrait';
+    let want, look, up, rate = 9, fovAdd = 0, near = 0.3;
+
+    if (mode === 'chase') {
+      want = pos.clone().addScaledVector(cf, portrait ? -9.5 : -7.8).addScaledVector(cu, portrait ? 3.1 : 2.5);
+      look = pos.clone().addScaledVector(cf, 6).addScaledVector(cu, 0.9);
+      up = UP.clone().lerp(cu, 0.55);
+    } else if (mode === 'high') {
+      want = pos.clone().addScaledVector(cf, portrait ? -15 : -12.5).addScaledVector(cu, portrait ? 7 : 5.4);
+      look = pos.clone().addScaledVector(cf, 10).addScaledVector(cu, 0.4);
+      up = UP.clone().lerp(cu, 0.4);
+      fovAdd = -4;
+    } else if (mode === 'cockpit') {
+      want = pos.clone().addScaledVector(cu, 1.22).addScaledVector(cf, 0.2);
+      look = want.clone().addScaledVector(cf, 30).addScaledVector(cu, -1.0);
+      up = cu.clone();
+      rate = 60; fovAdd = 6; near = 0.05;
+    } else if (mode === 'tv') {
+      const a = this.tvAnchor;
+      const ahead = a ? (a.x - pos.x) * cf.x + (a.z - pos.z) * cf.z : 0;
+      if (!a || ahead < -45 || pos.distanceTo(a) > 280) {
+        const ti = t.idx(j + Math.round(150 / t.spacing));
+        const side = (this.tvSide *= -1);
+        const sd = side > 0 ? t.right : t.left;
+        const [x, y, z] = t.point(ti, side * (sd.barrier[ti] + 14));
+        this.tvAnchor = new THREE.Vector3(x, Math.max(y, t.Y[ti]) + 11, z);
+        this.snapCamera = true;
+      }
+      want = this.tvAnchor.clone();
+      look = pos.clone().addScaledVector(cf, 3);
+      up = UP.clone();
+      rate = 60; fovAdd = -24;
+    } else {
+      want = pos.clone().addScaledVector(cf, portrait ? 10 : 6); want.y = pos.y + (portrait ? 62 : 46);
+      look = pos.clone().addScaledVector(cf, portrait ? 10 : 6);
+      up = cf.clone().setY(0).normalize();
+      rate = 6; fovAdd = -14;
+    }
+
+    let k;
+    if (this.snapCamera || mode === 'tv') k = 1;
+    else if (this.blendT > 0) { this.blendT -= dt; k = 1 - Math.exp(-dt * 6); }
+    else k = mode === 'cockpit' ? 1 : 1 - Math.exp(-dt * rate);
+    this.camPos.lerp(want, k); this.camLook.lerp(look, k);
+    this.camUp.lerp(up, k).normalize();
+    this.snapCamera = false;
+    if (mode !== 'cockpit' && mode !== 'top') {
+      const ci = t.nearest(this.camPos.x, this.camPos.z, j, 40);
+      const minY = t.Y[ci] + 1.2;
+      if (this.camPos.y < minY) this.camPos.y = minY;
+    }
+    const sp = Math.max(0, p.speed);
+    const shake = p.kerbHit * 0.05 + p.hitWall * 0.22 + p.bottoming * 0.08 + (sp > 60 ? (sp - 60) / 30 * 0.012 : 0);
+    const sh = mode === 'top' || mode === 'tv' ? shake * 0.3 : shake;
+    this.camera.position.copy(this.camPos).add(new THREE.Vector3((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh));
+    this.camera.up.copy(this.camUp);
+    this.camera.lookAt(this.camLook);
+    const fov = (portrait ? 74 : 60) + fovAdd + (mode === 'top' || mode === 'tv' ? 0 : Math.min(12, sp / 8));
+    if (Math.abs(this.camera.fov - fov) > 0.05 || this.camera.near !== near) {
+      this.camera.fov = fov; this.camera.near = near; this.camera.updateProjectionMatrix();
+    }
+
+    // Chequered flag waves once the leader has finished
+    if (this.flag.visible) for (const [m, x] of this.flagCells) m.position.z = Math.sin(this.time * 9 - x * 0.9) * 0.12 * x / 5;
+
+    this.built.sky.position.copy(this.camera.position);
+    this.sun.position.set(pos.x + 40, pos.y + 90, pos.z + 30);
+    this.sun.target.position.copy(pos);
+  }
+
+  update(dt, input) {
+    if (this.paused) return;
+    this.step(dt, input);
+    this.place(dt);
+    this.updateEffects(dt);
+  }
+
+  render() { this.renderer.render(this.scene, this.camera); }
+}

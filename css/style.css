@@ -202,6 +202,70 @@ svg { width: 1em; height: 1em; display: block; }
 .portrait .pedals .brk { width: 108px; height: 140px; }
 .portrait .pedals .gas { width: 120px; height: 190px; }
 .portrait .bankchip { position: absolute; right: 0; top: 70px; }
-.portrait .camtoast { top: 130px; }
 .portrait .lights { top: 28%; }
 .portrait .laps { min-width: 0; }
+
+/* ---------- Phase 4: race setup in garage ---------- */
+.racepick { display: flex; gap: 8px; pointer-events: auto; }
+.seg { display: flex; align-items: stretch; background: var(--glass); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); padding: 0 10px; }
+.seg label { color: var(--dim); font-size: 13px; letter-spacing: .2em; font-weight: 700; display: flex; align-items: center; padding: 0 8px 0 6px; }
+.seg button { border: 0; background: transparent; color: var(--dim); font-family: inherit; font-weight: 800; font-size: 17px;
+  letter-spacing: .1em; padding: 7px 10px; }
+.seg button.on { color: #111; background: var(--accent); }
+
+/* ---------- Race HUD ---------- */
+.posrow { display: flex; align-items: baseline; gap: 4px; }
+.posrow > b { font-size: 40px; font-weight: 800; font-style: italic; line-height: 1; color: #fff; }
+.posrow > span { font-size: 18px; color: rgba(255,255,255,.6); margin-right: 14px; }
+.lapc { display: flex; gap: 6px; align-items: baseline; font-size: 14px; letter-spacing: .18em; color: rgba(255,255,255,.7); }
+.lapc b { font-size: 22px; color: #fff; letter-spacing: .05em; }
+.laptime { font-size: 26px !important; }
+.pen { color: #ffd21a; font-weight: 700; }
+.tower { position: absolute; left: 20px; top: 150px; width: 230px; display: flex; flex-direction: column; gap: 2px; }
+.trow { display: grid; grid-template-columns: 30px 5px 52px 1fr; align-items: center; gap: 8px; height: 28px; padding-right: 10px;
+  background: rgba(8,10,14,.34); font-size: 16px; font-weight: 700; letter-spacing: .08em; color: #fff; }
+.trow .p { text-align: center; background: rgba(255,255,255,.1); height: 100%; display: flex; align-items: center; justify-content: center; }
+.trow .c { height: 18px; }
+.trow .g { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: rgba(255,255,255,.75); font-weight: 500; }
+.trow.me { background: rgba(255,255,255,.22); }
+.trow.me .p { background: var(--accent); color: #111; }
+.tsep { height: 6px; }
+.minimap { position: absolute; right: 20px; top: 90px; width: 220px; height: 220px; }
+.minimap canvas { width: 100%; height: 100%; }
+.minimap .bankchip { position: absolute; right: 0; bottom: -4px; }
+.banner { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-size: 46px; font-weight: 800; font-style: italic;
+  letter-spacing: .08em; padding: 6px 34px; background: rgba(8,10,14,.5); clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+  opacity: 0; transition: opacity .35s; white-space: nowrap; }
+.banner.show { opacity: 1; transition: none; }
+.banner.up { color: #1fd15a; } .banner.down { color: #ff5a5a; } .banner.warn { color: #ffd21a; font-size: 30px; }
+.banner.final { color: #fff; background: rgba(216,38,43,.75); }
+.results { position: absolute; inset: 0; background: rgba(6,8,10,.82); display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 14px; pointer-events: auto; }
+.res-head { display: flex; align-items: center; gap: 16px; }
+.res-head svg { width: 52px; height: 52px; color: var(--accent); }
+.res-head b { display: block; font-size: 48px; font-weight: 800; font-style: italic; letter-spacing: .06em; line-height: 1; }
+.res-head span { font-size: 15px; letter-spacing: .24em; color: var(--dim); }
+.res-table { display: flex; flex-direction: column; gap: 3px; width: 640px; }
+.rrow { display: grid; grid-template-columns: 44px 6px 1fr 130px 110px 56px; gap: 12px; align-items: center; height: 34px;
+  background: rgba(255,255,255,.06); font-size: 18px; font-weight: 700; letter-spacing: .06em; padding-right: 12px; }
+.rrow .p { text-align: center; font-size: 20px; font-style: italic; }
+.rrow .c { height: 22px; }
+.rrow .t, .rrow .b { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 500; text-align: right; color: rgba(255,255,255,.8); }
+.rrow .pts { text-align: right; color: var(--accent); }
+.rrow.me { background: rgba(255,255,255,.2); }
+.rrow.me .p { color: var(--accent); }
+.res-foot { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.res-foot span { font-size: 18px; font-weight: 800; letter-spacing: .14em; color: var(--accent); margin-right: 18px; }
+.res-foot button { height: 54px; padding: 0 24px; border: 0; background: rgba(255,255,255,.1); color: #fff; font-size: 19px; font-weight: 700;
+  letter-spacing: .16em; display: flex; align-items: center; gap: 12px; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+.res-foot button svg { width: 24px; height: 24px; color: var(--accent); }
+.portrait .tower { top: 148px; width: 200px; }
+.portrait .trow { height: 26px; font-size: 14px; grid-template-columns: 26px 5px 46px 1fr; }
+.portrait .minimap { width: 170px; height: 170px; top: 86px; }
+.portrait .res-table { width: 660px; }
+.portrait .res-foot { flex-wrap: wrap; justify-content: center; }
+.portrait .launch { bottom: 300px; }
+.portrait .banner { top: 30%; font-size: 40px; }
+
+.camtoast { left: 50%; right: auto !important; transform: translateX(-50%); top: 26px !important; border-right: 0; border-bottom: 3px solid var(--accent); }
+.portrait .camtoast { top: 150px !important; }

@@ -246,6 +246,7 @@ export function buildCar(team, opts = {}) {
 
   const wheels = [], steer = [];
   // Brake glow: a disc on the outer face behind the hub, faded in with heat
+  const glows = [];
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
   const place = (axle, side, width) => {
     const pivot = new THREE.Group();
@@ -257,6 +258,8 @@ export function buildCar(team, opts = {}) {
     pivot.add(spin);
     const glow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.012), glowMat);
     glow.position.z = side * (width * WS + 0.008);
+    glow.visible = false;
+    glows.push(glow);
     pivot.add(glow);
     chassis.add(pivot);
     wheels.push(spin);
@@ -280,7 +283,11 @@ export function buildCar(team, opts = {}) {
     root, chassis, body, frontWing, rearWing, wheels, steer, rainLight, team,
     faces: voxels,
     // Spin wheels by distance travelled (metres) and steer front wheels (radians).
-    setBrakeGlow(v) { glowMat.opacity = Math.max(0, Math.min(0.85, v)); },
+    setBrakeGlow(v) {
+      glowMat.opacity = Math.max(0, Math.min(0.85, v));
+      const on = glowMat.opacity > 0.01;
+      if (glows[0].visible !== on) for (const g of glows) g.visible = on;
+    },
     update(distance, steerAngle = 0, rainOn = false, t = 0) {
       const a = -distance / 0.4;
       wheels.forEach((w) => { w.rotation.z = a; });
