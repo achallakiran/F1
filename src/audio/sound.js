@@ -80,6 +80,11 @@ export class Sound {
     };
     this.engine = { oscs: [mk('sawtooth', 1, 0.5), mk('square', 0.5, 0.35), mk('sawtooth', 2, 0.18), mk('triangle', 3, 0.12)], filter, gain };
     shaper.connect(filter); filter.connect(gain); gain.connect(this.master);
+    // Tunnel echo: short slap-back on the engine, faded in when inside the tunnel
+    const delay = ctx.createDelay(0.5); delay.delayTime.value = 0.085;
+    const fb = ctx.createGain(); fb.gain.value = 0.38;
+    this.echo = ctx.createGain(); this.echo.gain.value = 0;
+    gain.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(this.echo); this.echo.connect(this.master);
   }
 
   buildVoice() {
@@ -142,6 +147,7 @@ export class Sound {
     set(this.engine.filter.frequency, 500 + thr * 2200 + (rpm - 4000) * 0.15);
     const engVol = state.running ? (0.16 + thr * 0.24) * (p.shifting ? 0.35 : 1) * state.engineVol : 0.06 * state.engineVol;
     set(this.engine.gain.gain, state.paused ? 0 : engVol);
+    set(this.echo.gain, state.paused ? 0 : (state.tunnel || 0) * 0.9);
 
     // Other cars: nearest few, gain by distance, Doppler from closing speed
     state.others.slice(0, this.voices.length).forEach((c, i) => {

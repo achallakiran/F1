@@ -47,14 +47,15 @@ function buildRibbon(track) {
       const open = pit && sd.open[i];
       const oval = track.def.style === 'oval';
       const H = open ? 0.12 : pit ? 1.0 : oval && s > 0 ? 1.3 : 1.1;
-      const slopeW = pit ? 16 : 20;
+      const slopeW = pit ? 16 : track.def.style === 'street' ? 1.5 : 20;
       const yOut = pit ? yE - 0.08 : track.groundY;
       const block = Math.floor(i / STEP);
       const asph = (c) => { const v = hash(block, c * 7 + s); return v < 0.33 ? 0x3d4046 : v < 0.66 ? 0x404349 : 0x393c41; };
       const kerbC = kw > 0 ? ((block & 1) ? 0xd8262b : 0xf4f4f4) : 0x2b2d31;
       const sp = SPONSORS[Math.floor(block / 4 + (s > 0 ? 3 : 0)) % SPONSORS.length];
       const face = open ? 0xf4f4f4 : type === SURF.GRAVEL ? ((block & 1) ? 0x1c1d20 : 0xd8262b)
-        : pit ? 0xcfd3d8 : oval && s > 0 ? ((block & 3) === 0 ? 0x1b3a8a : 0xe8eaee) : sp;
+        : pit ? 0xcfd3d8 : oval && s > 0 ? ((block & 3) === 0 ? 0x1b3a8a : 0xe8eaee)
+        : track.def.style === 'street' ? ((block % 6) === 0 ? 0xf4f4f4 : 0x2c2a6b) : sp;
       const top = pit || (oval && s > 0) ? 0xb9bec4 : 0xf4f4f4;
       const slopeC = pit ? 0x45494f : track.def.theme.slope;
       // [d, y, colour of quad from this point to the next]
@@ -115,13 +116,15 @@ function buildRibbon(track) {
 }
 
 // Catch fence above the outer wall of the bowl
-function buildFence(track) {
+function buildFence(track, sides = [1], base = 1.3, height = 4) {
   const pos = [];
-  for (let i = 0; i < track.N; i += STEP) {
+  for (const s of sides) for (let i = 0; i < track.N; i += STEP) {
     const j = (i + STEP) % track.N;
-    const a = track.point(i, track.right.barrier[i] + 0.25), b = track.point(j, track.right.barrier[j] + 0.25);
-    const ya = track.surfaceY(i, track.HW[i]) + 1.3, yb = track.surfaceY(j, track.HW[j]) + 1.3;
-    pos.push(a[0], ya, a[2], b[0], yb, b[2], b[0], yb + 4, b[2], a[0], ya, a[2], b[0], yb + 4, b[2], a[0], ya + 4, a[2]);
+    const sd = s > 0 ? track.right : track.left;
+    if (sd.type[i] === SURF.PIT && !sd.open[i]) continue;
+    const a = track.point(i, s * (sd.barrier[i] + 0.25)), b = track.point(j, s * (sd.barrier[j] + 0.25));
+    const ya = track.surfaceY(i, s * track.HW[i]) + base, yb = track.surfaceY(j, s * track.HW[j]) + base;
+    pos.push(a[0], ya, a[2], b[0], yb, b[2], b[0], yb + height, b[2], a[0], ya, a[2], b[0], yb + height, b[2], a[0], ya + height, a[2]);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -389,6 +392,9 @@ function buildScenery(track, group) {
   ground.receiveShadow = true;
   group.add(ground);
 
+  const rnd = (() => { let a = 1234567; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
+  if (track.def.style === 'street') buildTown(track, group, dist, rnd);
+  else {
   if (theme.sea) {
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(150, 5000), new THREE.MeshStandardMaterial({ color: 0xe6d29a, roughness: 1 }));
     sand.rotation.x = -Math.PI / 2; sand.position.set(seaEdge - 75, track.groundY + 0.03, cz);
@@ -434,7 +440,6 @@ function buildScenery(track, group) {
   const treeGeo = treeGeometry();
   const spots = [];
   let tries = 0;
-  const rnd = (() => { let a = 1234567; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
   while (spots.length < 650 && tries < 20000) {
     tries++;
     const x = cx + (rnd() * 2 - 1) * (R + 260), z = cz + (rnd() * 2 - 1) * (R + 260);
@@ -454,6 +459,7 @@ function buildScenery(track, group) {
   });
   trees.castShadow = false;
   group.add(trees);
+  }
 
   // Distant voxel mountains to close the horizon
   const mts = new BoxBatch();
@@ -539,6 +545,7 @@ export function buildTrack(track) {
   const group = new THREE.Group();
   group.add(buildRibbon(track));
   if (track.def.style === 'oval') group.add(buildFence(track));
+  if (track.def.style === 'street') group.add(buildFence(track, [-1, 1], 1.1, 3.2));
 
   const batch = new BoxBatch();
   const glow = new THREE.Group();
@@ -556,4 +563,151 @@ export function buildTrack(track) {
   const clouds = group.getObjectByName('clouds');
   const marshals = buildMarshals(track, group);
   return { group, sky, lamps, ribbon, clouds, stands: stands ? stands.sections : [], marshals };
+}
+
+// ---------- street circuit: harbour, town on the hill, tunnel, palms ----------
+function palmGeometry() {
+  const g = new VoxelGrid();
+  for (let y = 0; y < 14; y++) g.set(y > 9 ? 1 : 0, y, 0, 0x8a6a45);
+  const leaf = [0x2f8a3a, 0x3a9a40];
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+    for (let k = 1; k <= 4; k++) g.set(1 + dx * k, 14 - Math.floor(k * k / 6), dz * k, leaf[k & 1]);
+  }
+  g.set(1, 14, 0, leaf[0]);
+  return g.toGeometry(0.45, [0, 0, 0], 0.03);
+}
+
+function yachtGeometry(c) {
+  const g = new VoxelGrid();
+  for (let x = -9; x <= 9; x++) {
+    const w = x > 5 ? 9 - x : 3;
+    for (let z = -w; z <= w; z++) { g.set(x, 0, z, 0x1d2c4a); g.set(x, 1, z, 0xf4f4f4); g.set(x, 2, z, 0xf4f4f4); }
+  }
+  g.box(-6, 2, 3, 4, -2, 2, c);
+  g.box(-5, 1, 5, 5, -2, 2, 0x26313f);
+  for (let y = 3; y < 16; y++) g.set(-1, y, 0, 0xdedede);
+  return g.toGeometry(0.5, [0, 0, 0], 0.02);
+}
+
+function buildTown(track, group, dist, rnd) {
+  const def = track.def, theme = def.theme;
+  const edge = theme.harbour?.edge ?? -60;
+  const gy = track.groundY;
+  // nearest track height for a point (town climbs with the circuit)
+  const pts = [];
+  for (let i = 0; i < track.N; i += 6) pts.push([track.X[i], track.Z[i], track.Y[i]]);
+  const hillY = (x, z) => {
+    let w = 0, s = 0;
+    for (const [px, pz, py] of pts) { const d2 = (px - x) ** 2 + (pz - z) ** 2 + 400; const k = 1 / (d2 * d2); w += k; s += k * py; }
+    return s / w;
+  };
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < track.N; i++) { minX = Math.min(minX, track.X[i]); maxX = Math.max(maxX, track.X[i]); minZ = Math.min(minZ, track.Z[i]); maxZ = Math.max(maxZ, track.Z[i]); }
+
+  // Harbour water, quay wall, yachts
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(3000, 5000), new THREE.MeshStandardMaterial({ color: 0x1f6f9a, roughness: 0.2, metalness: 0.15 }));
+  water.rotation.x = -Math.PI / 2; water.position.set(edge - 1500, gy - 1.2, (minZ + maxZ) / 2);
+  group.add(water);
+  const quay = new BoxBatch();
+  quay.at(edge + 1, gy - 1.4, (minZ + maxZ) / 2, 2, 1.45, maxZ - minZ + 400, 0, 0xcbbd9f);
+  for (let z = minZ - 200; z < maxZ + 200; z += 18) quay.at(edge + 1.2, gy, z, 0.6, 0.6, 0.6, 0, 0x2a2a2a);   // bollards
+  // pontoons into the harbour
+  for (let z = minZ - 120; z < maxZ + 160; z += 70) quay.at(edge - 40, gy - 0.9, z, 80, 0.4, 3, 0, 0xb59a72);
+  group.add(quay.mesh(new THREE.MeshStandardMaterial({ roughness: 0.9 })));
+  const hullCols = [0x1b3a8a, 0x26313f, 0x8a1b1b, 0x0e7c66, 0xc9a227];
+  for (let v = 0; v < hullCols.length; v++) {
+    const boats = [];
+    for (let z = minZ - 110 + v * 14; z < maxZ + 150; z += 70) for (const side of [-1, 1]) if (rnd() < 0.8) boats.push([edge - 12 - rnd() * 60, z + side * 9]);
+    const im = new THREE.InstancedMesh(yachtGeometry(hullCols[v]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), boats.length);
+    boats.forEach(([x, z], k) => im.setMatrixAt(k, new THREE.Matrix4().compose(new THREE.Vector3(x, gy - 1.25, z),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3(1, 1, 1))));
+    group.add(im);
+  }
+
+  // Keep-outs: grandstands and the pit buildings
+  const keep = [];
+  for (const st of def.stands || []) for (let m = st.at - st.len / 2 - 10; m <= st.at + st.len / 2 + 10; m += 8) {
+    const i = track.idx(Math.round(m / track.spacing));
+    keep.push(track.point(i, st.side * (track.HW[i] + 16)));
+  }
+  if (def.pit) for (let m = def.pit.from - 30; m <= def.pit.to + 30; m += 8) {
+    const i = track.idx(Math.round(m / track.spacing));
+    keep.push(track.point(i, def.pit.side * (track.HW[i] + 24)));
+  }
+  const blocked = (x, z, r) => keep.some(([kx, , kz]) => Math.hypot(kx - x, kz - z) < r);
+
+  // Town: pastel apartment blocks stepping up the hill, roofs, balconies
+  const pastel = [0xe8b89a, 0xf0d9a8, 0xd98f7a, 0xf4e8d8, 0xe6c79c, 0xf2c4b0, 0xd9c7a8, 0xc98a6a];
+  const roofs = [0xb5553a, 0xa84a32, 0x8f8a84];
+  const town = new BoxBatch();
+  const cell = 15;
+  for (let x = edge + 8; x < maxX + 260; x += cell) for (let z = minZ - 260; z < maxZ + 220; z += cell) {
+    const jx = x + (rnd() - 0.5) * 4, jz = z + (rnd() - 0.5) * 4;
+    const dd = dist(jx, jz);
+    if (dd < 7 || blocked(jx, jz, 22)) continue;
+    const far = Math.min(1, dd / 140);
+    if (rnd() < 0.1) continue;
+    const base = gy, hill = Math.max(0, hillY(jx, jz) - gy) + far * 30 + Math.max(0, (jx - maxX) * 0.25);
+    const floors = 3 + Math.floor(rnd() * (dd > 40 ? 6 : 3));
+    const fh = 3.1, h = hill + floors * fh;
+    const w = cell - 2 - rnd() * 3, l = cell - 2 - rnd() * 3;
+    const c = pastel[Math.floor(rnd() * pastel.length)];
+    town.at(jx, base, jz, w, h, l, 0, c);
+    // balcony bands on the upper floors
+    for (let f = 1; f < floors; f += 1) town.at(jx, base + hill + f * fh, jz, w + 0.6, 0.25, l + 0.6, 0, 0xf6f2ea);
+    // dark window band (one per two floors)
+    for (let f = 0; f < floors; f += 2) town.at(jx, base + hill + f * fh + 1.0, jz, w + 0.12, 1.1, l + 0.12, 0, 0x3b4350);
+    town.at(jx, base + h, jz, w - 1, 1.2, l - 1, 0, roofs[Math.floor(rnd() * roofs.length)]);
+  }
+  // The rock behind the square
+  for (let k = 0; k < 40; k++) {
+    const x = maxX + 40 + rnd() * 120, z = minZ - 40 + rnd() * 160;
+    if (dist(x, z) < 20) continue;
+    const h = 30 + rnd() * 40;
+    town.at(x, gy, z, 14 + rnd() * 10, h, 14 + rnd() * 10, rnd() * 1.5, rnd() < 0.5 ? 0xb8a684 : 0xa8966f);
+    if (rnd() < 0.5) town.at(x, gy + h, z, 10, 3, 10, 0, 0x4f7a3a);
+  }
+  const townMesh = town.mesh(new THREE.MeshStandardMaterial({ roughness: 0.85 }), false);
+  group.add(townMesh);
+
+  // Palms on the harbour front and the pool section; street lamps along the walls
+  const spots = [];
+  for (let i = 0; i < track.N; i += 22) for (const s of [-1, 1]) {
+    const sd = s > 0 ? track.right : track.left;
+    if (sd.type[i] === SURF.PIT) continue;
+    const [x, , z] = track.point(i, s * (sd.barrier[i] + 3.5));
+    if (x < edge + 3 || blocked(x, z, 14) || rnd() < 0.35) continue;
+    spots.push([x, track.surfaceY(i, s * track.HW[i]) - 0.1, z]);
+  }
+  const palms = new THREE.InstancedMesh(palmGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), spots.length);
+  spots.forEach(([x, y, z], k) => palms.setMatrixAt(k, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28), new THREE.Vector3(1, 1, 1))));
+  group.add(palms);
+  const lamps = new BoxBatch();
+  for (let i = 0; i < track.N; i += 30) for (const s of [-1, 1]) {
+    const sd = s > 0 ? track.right : track.left;
+    if (sd.type[i] === SURF.PIT) continue;
+    lamps.onTrack(track, i, s * (sd.barrier[i] + 0.9), 0.18, 6.5, 0.18, 0x2b2d31, -0.1, true);
+    lamps.onTrack(track, i, s * (sd.barrier[i] + 0.2), 1.4, 0.18, 0.3, 0x2b2d31, 6.3, true);
+  }
+  group.add(lamps.mesh(new THREE.MeshStandardMaterial({ roughness: 0.6 })));
+
+  // Tunnel: walls up to a roof with a hotel block on top, warm lights inside
+  if (def.tunnel) {
+    const tb = new BoxBatch(), lights = new BoxBatch();
+    for (let m = def.tunnel.from; m <= def.tunnel.to; m += 2) {
+      const i = track.idx(Math.round(m / track.spacing));
+      const bl = track.left.barrier[i], br = track.right.barrier[i];
+      const half = Math.max(bl, br) + 1.2;
+      tb.onTrack(track, i, 0, half * 2 + 2, 0.8, 2.2, 0x8f8a84, 6.6, true);
+      tb.onTrack(track, i, -(bl + 0.8), 1.2, 6.8, 2.2, 0xa9a39a, -0.2, true);
+      tb.onTrack(track, i, br + 0.8, 1.2, 6.8, 2.2, 0xa9a39a, -0.2, true);
+      if ((m - def.tunnel.from) % 40 < 30) tb.onTrack(track, i, 0, half * 2 + 10, 9, 2.2, 0xf0d9a8, 7.4, true);   // hotel above
+      if (m % 8 === 0) for (const d of [-1, 1]) lights.onTrack(track, i, d * (track.HW[i] - 0.5), 0.4, 0.12, 1.4, 0xffc070, 6.35, true);
+    }
+    const tm = tb.mesh(new THREE.MeshStandardMaterial({ roughness: 0.9 }), true);
+    tm.castShadow = true;
+    group.add(tm);
+    group.add(lights.mesh(new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false })));
+  }
 }

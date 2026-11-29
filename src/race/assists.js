@@ -101,7 +101,8 @@ export function buildBrakingBoards(track, plan) {
       if (Math.abs(track.K[i]) > 1 / 200) return;   // not on a straight: skip
       const sd = side > 0 ? track.right : track.left;
       if (sd.type[i] === 5) return;                  // pit lane side
-      const d = side * Math.min(track.HW[i] + sd.kw[i] + 3.2, sd.barrier[i] - 0.6);
+      // Street circuits: boards stand just behind the wall
+      const d = side * (track.def.style === 'street' ? sd.barrier[i] + 0.9 : Math.min(track.HW[i] + sd.kw[i] + 3.2, sd.barrier[i] - 0.6));
       const [x, y, z] = track.point(i, d);
       const yaw = Math.atan2(-track.TX[i], -track.TZ[i]);   // face oncoming cars
       const g = new THREE.Group();

@@ -901,5 +901,22 @@ export class RaceScene {
     this.updateEffects(dt);
   }
 
-  render() { this.renderer.render(this.scene, this.camera); }
+  // 0..1 how deep the camera is inside the tunnel (street circuit)
+  tunnelDepth() {
+    const T = this.def?.tunnel;
+    if (!T || !this.player) return 0;
+    const m = this.player.physics.i * this.track.spacing;
+    const k = Math.min(m - T.from, T.to - m) / 25;
+    return Math.max(0, Math.min(1, k + 0.4));
+  }
+
+  render() {
+    const k = this.tunnelDepth(), cam = this.cameraMode.id;
+    if (k > 0 && cam !== 'top' && cam !== 'tv') {
+      const e = this.renderer.toneMappingExposure;
+      this.renderer.toneMappingExposure = e * (1 - 0.42 * k);
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.toneMappingExposure = e;
+    } else this.renderer.render(this.scene, this.camera);
+  }
 }

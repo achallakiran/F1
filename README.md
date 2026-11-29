@@ -4,7 +4,15 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 7 (build 0.8)
+## Status: Phase 8, part 1 (build 0.9)
+
+- New track: Porto Lumen Street Circuit (2.4 km harbour street circuit): walls close to the road, harbour with yachts, pastel town climbing the hill, the square at the top, downhill hairpin, a tunnel (darker, engine echo), harbour chicane, pool section and the last hairpin.
+- Best lap and best race time per track, saved; shown on the race setup screen. NEW BEST LAP banner.
+- Live delta to your best lap from lap 2 (green ahead, red behind).
+- Ghost car: a see-through replay of your best lap (Race setup → GHOST ON).
+- Fixes: portrait upgrades panel no longer hides the car; podium cars stand on a riser behind the steps.
+
+## Phase 7 (build 0.8)
 
 - Upgrades: earn points in races (championship points + 5 for finishing, ×1 / ×1.5 / ×2 for Easy / Medium / Hard rivals) and spend them on engine, aero, brakes, tyres and cooling (3 levels each). The car rises on a lift in the garage while you shop.
 - Race setup screen: the circuit as a turning tabletop diorama (banked sections glow orange, pit lane in green) with lap length, corners, max bank and climb, plus track, laps, rivals, assists, tyre, sky and time.

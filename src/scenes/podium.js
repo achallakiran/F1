@@ -62,7 +62,9 @@ export class PodiumScene {
       const xc = Math.round(s.x / V), hh = Math.round(s.h / V);
       box(xc - 10, xc + 10, 0, hh, -6, 8, (x, y, z) => (y === hh - 1 ? 0xf4f1ea : z === 7 && y > 1 ? [0xf2c014, 0xc0c4cc, 0xc47a3a][i] : 0x2d3036));
     });
-    for (let x = -60; x < 60; x++) for (let y = 0; y < 50; y++) env.set(x, y, -40, y > 18 && y < 30 ? ((x + 120) % 20 < 10 ? 0xd0202e : 0x1d3f7a) : y === 18 || y === 30 ? 0xf2c014 : 0x16181e);
+    // Riser behind the podium so the cars sit up where they can be seen
+    box(-48, 48, 0, 10, -62, -14, (x, y, z) => (y === 9 ? ((x + z) & 1 ? 0x2a2d34 : 0x30333b) : z === -15 && y === 8 ? 0xf2c014 : 0x22252c));
+    for (let x = -60; x < 60; x++) for (let y = 0; y < 50; y++) env.set(x, y, -64, y > 18 && y < 30 ? ((x + 120) % 20 < 10 ? 0xd0202e : 0x1d3f7a) : y === 18 || y === 30 ? 0xf2c014 : 0x16181e);
     this.scene.add(env.toMesh(voxelMaterial(), V * 1, [0, 0, 0]));
     // Number plates on the steps
     STEP.forEach((s, i) => {
@@ -107,7 +109,7 @@ export class PodiumScene {
       if (!team) return;
       const s = STEP[i];
       const car = buildCar(team);
-      car.root.position.set(s.x * 1.25, 0, -3.6 - (i ? 0.6 : 0));
+      car.root.position.set(s.x * 1.35, 1.0, -3.8 - (i ? 0.4 : 0));
       car.root.rotation.y = Math.PI + (i === 1 ? 0.35 : i === 2 ? -0.35 : 0);   // noses toward the camera
       this.scene.add(car.root); this.cars.push(car);
       const d = driverModel(team);

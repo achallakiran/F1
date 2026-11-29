@@ -13,3 +13,5 @@
 - Start flow: ADA Studios intro (`modules/ada-intro/`, reusable by other games, no game code inside it) → title screen (`src/scenes/title.js`) → garage → race. `?nointro` skips the intro; `__app.startRace` skips it too.
 - Player assists live in `src/race/assists.js` (presets Beginner / Standard / Pro: braking assist, line guide, steering). They must only read the racing line and speed plan, never change AI behaviour.
 - Pit timing is tested with `tooling/pitphases.mjs`; keep the time lost per stop around 9–10 s.
+- Track styles: `road`, `oval`, `street`. Street circuits use walls close to the road (`Track.buildSides`), the town builder in `buildTrack.js` (`buildTown`: harbour, pastel blocks up the hill, palms, lamps, tunnel from `def.tunnel`). The race darkens the picture and adds engine echo inside the tunnel.
+- Records (`src/race/records.js`): best lap + ghost samples per track, best race time per lap count, live delta from lap 2. Stored in `vgp.rec`; ghost toggle in `vgp.ghost`.

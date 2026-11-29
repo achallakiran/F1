@@ -115,9 +115,9 @@ export class Track {
   // Per-sample, per-side layout: kerb width, run-off type, barrier distance.
   buildSides() {
     const { N, K, HW, def } = this;
-    const oval = def.style === 'oval';
+    const oval = def.style === 'oval', street = def.style === 'street';
     const kerbRaw = new Float32Array(N);
-    for (let i = 0; i < N; i++) kerbRaw[i] = !oval && Math.abs(K[i]) > 1 / 280 ? 1 : 0;
+    for (let i = 0; i < N; i++) kerbRaw[i] = !oval && Math.abs(K[i]) > (street ? 1 / 90 : 1 / 280) ? 1 : 0;
     // Dilate kerbs a little either side of the corner
     const kerb = new Uint8Array(N);
     for (let i = 0; i < N; i++) for (let k = -18; k <= 18; k++) if (kerbRaw[(i + k + N) % N]) { kerb[i] = 1; break; }
@@ -127,8 +127,11 @@ export class Track {
       for (let i = 0; i < N; i++) {
         const outer = K[i] * s < 0; // left turn (+K) -> right side (+1) is outer
         const k = Math.abs(K[i]);
-        kw[i] = kerb[i] ? (outer ? 2.4 : 1.8) : 0; // wider, flatter kerbs on the outside
-        if (oval) {
+        kw[i] = kerb[i] ? (street ? 1.2 : outer ? 2.4 : 1.8) : 0; // wider, flatter kerbs on the outside
+        if (street) {
+          // Walls close to the road; a little tarmac escape on the outside of tight corners
+          type[i] = SURF.TARMAC; run[i] = outer && k > 1 / 60 ? 4.5 : 1.2;
+        } else if (oval) {
           // Counter-clockwise bowl: outer wall on the right, inside apron on the left
           type[i] = SURF.TARMAC; run[i] = s === 1 ? 1.4 : 12;
         } else if (outer && k > 1 / 110) { type[i] = SURF.GRAVEL; run[i] = 17; }

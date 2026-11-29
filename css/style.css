@@ -442,7 +442,8 @@ svg { width: 1em; height: 1em; display: block; }
 .uprow.bought { animation: upflash .6s ease-out; }
 @keyframes upflash { from { background: #f2c01455; } to { background: transparent; } }
 .upgfoot { padding: 10px 16px 14px; font-size: 12px; color: var(--dim); letter-spacing: .04em; }
-.portrait .upgpanel { left: 24px; right: 24px; width: auto; top: 90px; }
+.portrait .upgpanel { left: 24px; right: 24px; width: auto; top: auto; bottom: 120px; }
+.portrait #hud.upg-open .teamcard, .portrait #hud.upg-open .launch, .portrait #hud.upg-open .hint { display: none; }
 
 /* Podium behind the results */
 #dhud.podium > *:not(#results) { display: none !important; }
@@ -455,3 +456,15 @@ svg { width: 1em; height: 1em; display: block; }
 #dhud.podium .rrow { font-size: 15px; }
 #dhud.podium .rrow { grid-template-columns: 36px 6px 1fr 92px 84px 44px 74px; gap: 8px; }
 #dhud.podium .res-table, #dhud.podium .res-head, #dhud.podium .res-foot { width: 700px; }
+
+.laptime .delta { font-size: 18px; margin-left: 10px; font-style: normal; vertical-align: middle; padding: 1px 6px; }
+.laptime .delta.ahead { color: #111; background: #1fd15a; }
+.laptime .delta.behind { color: #fff; background: #d8262b; }
+.surec { display: flex; gap: 14px; margin-top: 10px; font-size: 12px; letter-spacing: .14em; color: var(--dim); }
+.surec b { color: var(--ink); font: 700 15px ui-monospace, monospace; margin-left: 4px; }
+
+.setup-panel { gap: 6px; }
+.setup-panel .trackpick { gap: 5px; }
+.setup-panel .trackpick button { padding: 7px 16px; font-size: 16px; }
+.setup-panel .seg { height: 40px; }
+.portrait .setup-panel .trackpick { flex-direction: column; }

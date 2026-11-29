@@ -106,7 +106,7 @@
         <button id="tSettings" class="pit-button"><span>04</span> Settings</button>
       </nav>
       <div class="t-points"><b id="tPoints">0</b> PTS</div>
-      <div class="t-build">BUILD 0.8</div>
+      <div class="t-build">BUILD 0.9</div>
       <div class="t-settings hidden" id="tSetPanel">
         <div class="eyebrow">SETTINGS</div>
         <button id="sSound" class="pit-button">Sound <small id="sSoundV"></small></button>
@@ -123,6 +123,7 @@
       <div class="setup-info">
         <b id="suName">TRACK</b><small id="suSub"></small>
         <div class="sustats" id="suStats"></div>
+        <div class="surec" id="suRec"></div>
         <div class="sulegend"><i class="lg-bank"></i>BANKING <i class="lg-pit"></i>PIT LANE <i class="lg-start"></i>START</div>
       </div>
       <div class="setup-panel">
@@ -134,6 +135,7 @@
           <div class="seg" id="tyrePick"><label>TYRE</label></div>
           <div class="seg" id="weatherPick"><label>SKY</label></div>
           <div class="seg" id="timePick"><label>TIME</label></div>
+          <div class="seg" id="ghostPick"><label>GHOST</label></div>
         </div>
         <button class="drive" id="startBtn"><span>RACE</span><svg><use href="#i-go"/></svg></button>
       </div>
@@ -141,7 +143,7 @@
     <div id="hud" class="hidden">
       <div class="topbar">
         <button class="chip crumb homebtn" id="homeBtn" aria-label="Title screen"><svg><use href="#i-home"/></svg><span>MENU</span><b>GARAGE</b></button>
-        <div class="chip build">BUILD 0.8 · PHASE 7</div>
+        <div class="chip build">BUILD 0.9 · PHASE 8</div>
       </div>
 
       <div class="teamcard">
@@ -179,7 +181,7 @@
       <div class="laps">
         <div class="posrow"><b id="posNo">P–</b><span id="posOf">/10</span>
           <div class="lapc"><span>LAP</span><b id="lapNo">–</b></div></div>
-        <div class="laptime" id="lapTime">0:00.000</div>
+        <div class="laptime" id="lapTime">0:00.000<em class="delta" id="lapDelta"></em></div>
         <div class="lapsub"><span>LAST <b id="lapLast">–</b></span><span>BEST <b id="lapBest">–</b></span><span id="penChip" class="pen"></span></div>
       </div>
       <div class="tower" id="tower"></div>
