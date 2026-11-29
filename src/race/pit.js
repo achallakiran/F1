@@ -81,8 +81,12 @@ export class PitRun {
     const b = this.boxR;
     let vt;
     if (this.phase === 'in') {
-      vt = this.r < this.r0 + 50 ? this.v
-        : Math.max(PIT_LIMIT, Math.sqrt(PIT_LIMIT ** 2 + 2 * 22 * Math.max(0, from - 5 - this.r)));
+      // Never speed up on the entry road: hold speed while leaving the track,
+      // then brake so the car is at the limit by the pit-lane line
+      const brakeCurve = Math.max(PIT_LIMIT, Math.sqrt(PIT_LIMIT ** 2 + 2 * 22 * Math.max(0, from - 5 - this.r)));
+      // ...and so it can stop in its box even when the box is right at the lane start
+      const boxCurve = Math.sqrt(2 * 7 * Math.max(0, b - this.r)) + 0.4;
+      vt = Math.min(this.v, brakeCurve, boxCurve);
       if (this.r >= from - 5) this.phase = 'lane';
     }
     if (this.phase === 'lane') {
@@ -107,7 +111,7 @@ export class PitRun {
     }
     if (this.phase === 'merge') vt = Math.max(40, this.race.plan[this.idx(this.r + 40)] * 0.92);
 
-    const acc = this.phase === 'merge' ? 17 : 8, dec = this.phase === 'in' ? 26 : 9;
+    const acc = this.phase === 'merge' ? 17 : 8, dec = this.phase === 'in' ? 26 : 12;
     if (this.v < vt) this.v = Math.min(vt, this.v + acc * dt);
     else this.v = Math.max(vt, this.v - dec * dt);
     if (this.phase !== 'stop') this.r += this.v * dt;

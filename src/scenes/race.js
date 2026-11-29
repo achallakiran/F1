@@ -497,7 +497,11 @@ export class RaceScene {
         if (c.isPlayer && this.autopilot && c.pitDecideLap !== c.lap && r > P.entry - 260 && r < P.entry - 200) {
           c.pitDecideLap = c.lap; c.boxReq = c.boxReq || this.aiWantsToPit(c);
         }
-        if (c.boxReq && c.prevR < P.entry && r >= P.entry && r < P.entry + 30) {
+        // Box called: take the pit road when passing the entry
+        const called = c.boxReq && c.prevR < P.entry && r >= P.entry && r < P.entry + 30;
+        // Or the player simply drives onto the pit entry road (fully off the track on the pit side)
+        const drivenIn = c.isPlayer && r >= P.entry && r < P.from - 15 && c.physics.d * P.side > this.track.HW[c.physics.i] + 2.5 && c.physics.speed > 3;
+        if (called || drivenIn) {
           c.pit = new PitRun(this, c, this.defaultChoice(c));
           if (c.isPlayer) this.emit('pitstop', 'enter', c.pit);
         }
