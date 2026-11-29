@@ -83,6 +83,9 @@
         <circle cx="24" cy="34" r="5" fill="currentColor"/><path d="M24 14 V30" stroke="currentColor" stroke-width="4"/>
       </symbol>
       <symbol id="i-warn" viewBox="0 0 48 48"><path d="M24 4 L46 42 H2 Z" fill="currentColor"/><path d="M24 16 V30 M24 34 V38" stroke="#111" stroke-width="5"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 48 48"><path d="M6 18 H14 L26 8 V40 L14 30 H6 Z" fill="currentColor"/><path d="M32 16 Q38 24 32 32 M36 10 Q46 24 36 38" fill="none" stroke="currentColor" stroke-width="4"/></symbol>
+      <symbol id="i-gfx" viewBox="0 0 48 48"><path d="M6 6 H42 V34 H6 Z" fill="none" stroke="currentColor" stroke-width="4"/><path d="M12 28 L20 18 L26 24 L32 14 L38 28 Z" fill="currentColor"/><path d="M16 42 H32" stroke="currentColor" stroke-width="4"/></symbol>
+      <symbol id="i-yflag" viewBox="0 0 48 48"><path d="M10 4 V46" stroke="currentColor" stroke-width="4"/><path d="M12 6 H40 L34 16 L40 26 H12 Z" fill="#ffd400"/></symbol>
       <symbol id="i-go" viewBox="0 0 48 48"><path d="M8 10 L26 24 L8 38 Z M24 10 L42 24 L24 38 Z" fill="currentColor"/></symbol>
     </defs>
   </svg>
@@ -93,7 +96,7 @@
     <div id="hud">
       <div class="topbar">
         <div class="chip crumb"><span>PADDOCK</span><b>GARAGE</b></div>
-        <div class="chip build">BUILD 0.5 · PHASE 5</div>
+        <div class="chip build">BUILD 0.6 · PHASE 6</div>
       </div>
 
       <div class="teamcard">
@@ -118,6 +121,8 @@
           <div class="seg" id="lapPick"><label>LAPS</label></div>
           <div class="seg" id="diffPick"><label>AI</label></div>
           <div class="seg" id="tyrePick"><label>TYRE</label></div>
+          <div class="seg" id="weatherPick"><label>SKY</label></div>
+          <div class="seg" id="timePick"><label>TIME</label></div>
         </div>
         <div class="trackpick" id="trackPick"></div>
         <button class="drive" id="driveBtn"><span>RACE</span><svg><use href="#i-go"/></svg></button>
@@ -143,6 +148,7 @@
       </div>
       <div class="camtoast" id="camToast">CHASE</div>
       <div class="radio" id="radio"></div>
+      <div class="yflag" id="yflag"><svg><use href="#i-yflag"/></svg><span>YELLOW FLAG</span></div>
       <div class="status" id="status">
         <svg class="stcar" viewBox="0 0 80 120">
           <rect id="stFwL" x="6" y="4" width="32" height="8" fill="#fff" opacity=".8"/>
@@ -191,6 +197,8 @@
         <button id="pmRestart"><svg><use href="#i-restart"/></svg>RESTART RACE</button>
         <button id="pmRecover"><svg><use href="#i-recover"/></svg>RESET CAR TO TRACK</button>
         <button id="pmAssist"><svg><use href="#i-wheel"/></svg>STEERING ASSIST: <b id="assistName">MEDIUM</b></button>
+        <button id="pmSound"><svg><use href="#i-sound"/></svg>SOUND: <b id="soundName">ON</b></button>
+        <button id="pmGfx"><svg><use href="#i-gfx"/></svg>GRAPHICS: <b id="gfxName">QUALITY</b></button>
         <button id="pmTrack"><svg><use href="#i-flag"/></svg>SWITCH TRACK</button>
         <button id="pmRetire"><svg><use href="#i-retire"/></svg>RETIRE</button>
         <button id="pmGarage"><svg><use href="#i-garage"/></svg>BACK TO GARAGE</button>

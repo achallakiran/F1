@@ -110,6 +110,7 @@ function buildRibbon(track) {
     vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, flatShading: true,
   }));
   m.receiveShadow = true;
+  m.name = 'ribbon';
   return m;
 }
 
@@ -183,7 +184,10 @@ const SEAT = [0xd8262b, 0x1e9fe6, 0xf2c014, 0xf4f4f4, 0x1fd15a, 0xff7a12, 0x3a1f
 // Grandstands are built in 20 m sections so they follow the track's curve.
 function buildStands(track) {
   const geoms = [];
+  const standSections = [];
+  let standIdx = -1;
   for (const st of track.def.stands || []) {
+    standIdx++;
     const s = st.side, sections = Math.max(1, Math.round(st.len / 20));
     for (let k = 0; k < sections; k++) {
       const meters = st.at + (k - (sections - 1) / 2) * 20;
@@ -199,7 +203,7 @@ function buildStands(track) {
         for (let r = 0; r < rows; r++) {
           const h = base + Math.floor(r * 0.9);
           for (let y = 0; y < h; y++) g.set(r, y, a, 0x9ea3aa);
-          g.set(r, h, a, hash(a + meters, r) < 0.15 ? 0x2a2d32 : SEAT[Math.floor(hash(r, a * 3 + meters) * SEAT.length)]);
+          g.set(r, h, a, (r + a) & 1 ? 0x2f3a52 : 0x34405a);
         }
         for (let y = topY; y < topY + 4; y++) g.set(rows, y, a, 0x6c7178);   // back wall
         g.box(0, rows + 1, topY + 4, topY + 4, a, a, 0xe8eaee);              // roof
@@ -213,12 +217,21 @@ function buildStands(track) {
       const m = new THREE.Matrix4().makeRotationY(theta).setPosition(f.cx + f.rx * d, track.groundY, f.cz + f.rz * d);
       geo.applyMatrix4(m);
       geoms.push(geo);
+      // Seat positions (world) for the crowd: rows face the track (-x local)
+      const seats = [];
+      const v = new THREE.Vector3();
+      for (let a = -10; a < 10; a++) for (let r = 0; r < rows; r++) {
+        const h = base + Math.floor(r * 0.9);
+        v.set(r + 0.5, h + 1, a + 0.5).applyMatrix4(m);
+        seats.push(v.x, v.y, v.z, a + 10, r);
+      }
+      standSections.push({ seats, yaw: theta - Math.PI / 2, stand: standIdx, k, center: new THREE.Vector3(0.5 * rows, base, 0).applyMatrix4(m), meters });
     }
   }
   if (!geoms.length) return null;
   const mesh = new THREE.Mesh(mergeGeometries(geoms), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
   mesh.receiveShadow = true;
-  return mesh;
+  return { mesh, sections: standSections };
 }
 
 // ---------- start/finish: gantry, lights, checker line, grid boxes ----------
@@ -464,7 +477,9 @@ function buildScenery(track, group) {
     clouds.at(x + w * 0.15, y + 14, z - l * 0.1, w * 0.6, 12, l * 0.6, 0, 0xffffff);
     clouds.at(x - w * 0.2, y - 6, z + l * 0.15, w * 0.7, 6, l * 0.5, 0, 0xe9eef3);
   }
-  group.add(clouds.mesh(new THREE.MeshBasicMaterial({ fog: false, transparent: true, opacity: 0.92 })));
+  const cloudMesh = clouds.mesh(new THREE.MeshBasicMaterial({ fog: false, transparent: true, opacity: 0.92 }));
+  cloudMesh.name = 'clouds';
+  group.add(cloudMesh);
 }
 
 function buildSky(theme) {
@@ -483,6 +498,43 @@ function buildSky(theme) {
   return m;
 }
 
+// Marshal posts every ~300 m on the outside, each with a hidden yellow flag
+function buildMarshals(track, group) {
+  const posts = [];
+  const batch = new BoxBatch();
+  const flagMat = new THREE.MeshBasicMaterial({ color: 0xffd400, side: THREE.DoubleSide });
+  for (let m = 150; m < track.length - 100; m += 300) {
+    const i = track.idx(Math.round(m / track.spacing));
+    // outside of the corner if there is one, else the side without the pit lane
+    const pitSide = track.def.pit?.side ?? 0;
+    let s = track.K[i] > 0 ? 1 : track.K[i] < 0 ? -1 : -pitSide || 1;
+    let sd = s > 0 ? track.right : track.left;
+    if (sd.type[i] === SURF.PIT) { s = -s; sd = s > 0 ? track.right : track.left; }
+    const f = track.frame(i);
+    const d = s * (sd.barrier[i] + 2.2);
+    const y = track.surfaceY(i, s * track.HW[i]);
+    const x = f.cx + f.rx * d, z = f.cz + f.rz * d;
+    const rot = Math.atan2(f.tx, f.tz);
+    batch.at(x, y, z, 1.6, 2.2, 1.6, rot, 0xff7a12);                 // post
+    batch.at(x, y + 2.2, z, 1.9, 0.3, 1.9, rot, 0xf4f4f4);           // roof
+    batch.at(x - f.rx * s * 1.4, y, z - f.rz * s * 1.4, 0.45, 1.7, 0.35, rot, 0xff7a12); // marshal
+    batch.at(x - f.rx * s * 1.4, y + 1.7, z - f.rz * s * 1.4, 0.32, 0.3, 0.32, rot, 0xf4f4f4);
+    const flag = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.6, 0.05), new THREE.MeshBasicMaterial({ color: 0xcccccc }));
+    pole.position.y = 0.8;
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6), flagMat);
+    cloth.position.set(0.45, 1.3, 0);
+    flag.add(pole, cloth);
+    flag.position.set(x - f.rx * s * 1.4, y + 1.2, z - f.rz * s * 1.4);
+    flag.rotation.y = rot;
+    flag.visible = false;
+    group.add(flag);
+    posts.push({ i, m, flag, cloth, active: 0 });
+  }
+  group.add(batch.mesh(new THREE.MeshStandardMaterial({ roughness: 0.8 })));
+  return posts;
+}
+
 export function buildTrack(track) {
   const group = new THREE.Group();
   group.add(buildRibbon(track));
@@ -496,9 +548,12 @@ export function buildTrack(track) {
   group.add(glow);
 
   const stands = buildStands(track);
-  if (stands) group.add(stands);
+  if (stands) group.add(stands.mesh);
   buildScenery(track, group);
 
   const sky = buildSky(track.def.theme);
-  return { group, sky, lamps };
+  const ribbon = group.getObjectByName('ribbon');
+  const clouds = group.getObjectByName('clouds');
+  const marshals = buildMarshals(track, group);
+  return { group, sky, lamps, ribbon, clouds, stands: stands ? stands.sections : [], marshals };
 }

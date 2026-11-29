@@ -4,7 +4,15 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 5 (pit stops, wear, damage)
+## Status: Phase 6 (crowd, sound, weather, lighting)
+- Crowd: ~3,000-4,000 instanced voxel fans; home stand in the player's colours with flags; stand/cheer/gasp/Mexican wave; flares at the start, confetti and flares at the finish; reactions to overtakes, battles and incidents near each stand.
+- Sound (Web Audio, generated): engine by rpm/throttle with shift cuts and pit limiter, Doppler pass-bys for the nearest cars, tyre squeal, kerb rumble, gravel, wind, rain, crowd murmur/cheers/gasps, start beeps, wheel guns, radio clicks. Sound on/off in pause.
+- Weather: Dry, Cloudy, Rain, Changing. Wet track (darker, glossy, puddles), rain streaks, spray behind rivals, rain lights; Intermediate and Wet tyres; AI and the strategist switch tyres when it rains or dries.
+- Lighting: Morning, Afternoon, Sunset, Night (oval only, floodlights); sun glare.
+- Marshal posts with waving yellow flags at incidents and a YELLOW FLAG warning on the HUD.
+- Graphics setting: Quality / Performance (shadows, crowd density).
+
+## Phase 5 (pit stops, wear, damage)
 - Tyres: Soft / Medium / Hard with per-corner wear, temperature window and an end-of-life cliff; start tyre picked in the garage.
 - Fuel load, engine temperature (tow and dirty air heat it up), brake fade.
 - Damage: front wing halves break off with flying voxel debris, rear wing damage, punctures with rim sparks; rare reliability faults (misfire, gearbox, hydraulics).

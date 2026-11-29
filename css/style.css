@@ -323,3 +323,17 @@ svg { width: 1em; height: 1em; display: block; }
 .seg button.tyre-s.on { background: #ff3b3b; color: #fff; } .seg button.tyre-h.on { background: #f4f4f4; }
 .seg button.tyre-m.on { background: #ffd21a; }
 .racepick { flex-wrap: wrap; justify-content: flex-end; max-width: 620px; }
+
+/* ---------- Phase 6 ---------- */
+.yflag { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
+  padding: 6px 16px; background: rgba(255,212,0,.9); color: #111; font-weight: 800; letter-spacing: .2em; font-size: 16px;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); animation: blink 1s steps(2) infinite; }
+.yflag svg { width: 24px; height: 24px; color: #111; }
+.yflag.show { display: flex; }
+.portrait .yflag { top: 196px; }
+.tc.i { color: #2fbf4a; } .tc.w { color: #2a7de1; }
+.pb-row .tyre.i b { color: #2fbf4a; } .pb-row .tyre.w b { color: #2a7de1; }
+.seg button.tyre-i.on { background: #2fbf4a; color: #111; } .seg button.tyre-w.on { background: #2a7de1; color: #fff; }
+.seg button.disabled { opacity: .3; pointer-events: none; }
+.pausemenu button { height: 50px; }
+.portrait .racepick { max-width: 700px; }

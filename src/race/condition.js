@@ -9,7 +9,16 @@ export const COMPOUND = {
   soft:   { id: 'soft',   letter: 'S', grip: 1.06, life: 4.0, warm: 1.6 },
   medium: { id: 'medium', letter: 'M', grip: 1.0,   life: 6.0, warm: 1.0 },
   hard:   { id: 'hard',   letter: 'H', grip: 0.945, life: 9.0, warm: 0.7 },
+  inter:  { id: 'inter',  letter: 'I', grip: 1.0,   life: 6.0, warm: 1.2, rain: true },
+  wet:    { id: 'wet',    letter: 'W', grip: 1.0,   life: 7.0, warm: 1.4, rain: true },
 };
+
+// Grip multiplier for a compound at track wetness w (0 dry .. 1 soaked)
+export function wetFactor(c, w) {
+  if (c.id === 'inter') return w < 0.15 ? 0.86 + w * 0.4 : 0.95 - 0.12 * Math.max(0, w - 0.6) / 0.4;
+  if (c.id === 'wet') return w < 0.3 ? 0.8 + w * 0.2 : Math.min(0.93, 0.86 + (w - 0.3) * 0.25);
+  return 1 - 0.42 * Math.pow(w, 0.8);
+}
 export const FUEL_PER_KM = 1.6; // kg
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -35,6 +44,7 @@ export class CarCondition {
     const chance = (10 - reliability) * 0.035;
     this.faultAt = rnd() < chance ? 30 + rnd() * laps * 45 : Infinity;
     this.events = [];
+    this.wet = 0;              // track wetness, set by the race each step
     this.mods = { grip: 1, frontGrip: 1, power: 1, downforce: 1, steer: 1, brake: 1, pull: 0 };
   }
 
@@ -67,10 +77,13 @@ export class CarCondition {
       // Outer tyres work harder in banked corners
       const outer = turnLeft ? !LEFT[w] : LEFT[w];
       if (bank > 0.08 && outer) f += bank * 1.6;
-      // Overheated tyres wear faster
+      // Overheated tyres wear faster; rain tyres on a dry track cook quickly
       if (this.temp[w] > 115) f += (this.temp[w] - 115) / 20;
+      if (C.rain && this.wet < 0.25) f += (0.25 - this.wet) * 8;
       this.wear[w] = clamp(this.wear[w] + base * f, 0, 1);
-      const target = 55 + v * 0.55 + (FRONT[w] ? p.slip * 60 + p.lockup * 50 : p.drift * 80) + p.lateralG * 8;
+      let target = 55 + v * 0.55 + (FRONT[w] ? p.slip * 60 + p.lockup * 50 : p.drift * 80) + p.lateralG * 8;
+      target -= this.wet * 30;                      // water cools the tyres
+      if (C.rain && this.wet < 0.25) target += 35;  // rain tyres overheat in the dry
       this.temp[w] += (target - this.temp[w]) * Math.min(1, dt * 0.18 * C.warm);
     }
 
@@ -141,7 +154,7 @@ export class CarCondition {
     const g = [0, 1, 2, 3].map((w) => (w === this.puncture ? 0.45 : this.tyreGrip(w)));
     const front = (g[0] + g[1]) / 2, rear = (g[2] + g[3]) / 2;
     const m = this.mods;
-    m.grip = C.grip * (front + rear) / 2;
+    m.grip = C.grip * (front + rear) / 2 * wetFactor(C, this.wet);
     m.frontGrip = (front / Math.max(0.3, rear)) * (1 - 0.22 * this.frontWingDamage);
     m.downforce = 1 - 0.3 * this.rw - 0.1 * this.frontWingDamage;
     const weight = 1 - this.fuel * 0.0011;            // heavier = slower
@@ -156,7 +169,9 @@ export class CarCondition {
   }
 
   // Strategist: the softest compound that lasts the remaining laps (with margin)
-  static suggest(lapsLeft) {
+  static suggest(lapsLeft, wet = 0) {
+    if (wet > 0.6) return 'wet';
+    if (wet > 0.25) return 'inter';
     if (lapsLeft <= COMPOUND.soft.life * 0.7) return 'soft';
     if (lapsLeft <= COMPOUND.medium.life * 0.7) return 'medium';
     return 'hard';

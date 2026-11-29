@@ -12,6 +12,8 @@ import { AIDriver, DIFFICULTY } from '../race/ai.js';
 import { TEAMS } from '../cars/teams.js';
 import { CarCondition, COMPOUND } from '../race/condition.js';
 import { PitRun, PitCrew, lineDistance } from '../race/pit.js';
+import { Environment } from '../world/environment.js';
+import { Crowd } from '../world/crowd.js';
 
 const tmpM = new THREE.Matrix4();
 const V = () => new THREE.Vector3();
@@ -48,7 +50,8 @@ export class RaceScene {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.3, 3600);
     this.orientation = 'landscape';
-    this.scene.add(new THREE.HemisphereLight(0xdfeaff, 0x5a6a40, 1.1));
+    this.hemi = new THREE.HemisphereLight(0xdfeaff, 0x5a6a40, 1.1);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff4e0, 2.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -58,10 +61,12 @@ export class RaceScene {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
-    this.smoke = new VoxelParticles(320, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), { grow: true, spin: 0.8 });
+    this.smoke = new VoxelParticles(520, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), { grow: true, spin: 0.8 });
     this.debris = new VoxelParticles(260, new THREE.MeshLambertMaterial(), { spin: 6 });
     this.sparks = new VoxelParticles(200, new THREE.MeshBasicMaterial({ toneMapped: false }), { spin: 10 });
     this.skids = new SkidMarks(1200);
+    this.spray = new VoxelParticles(360, new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false }), { grow: true, spin: 0.5 });
+    this.scene.add(this.spray.mesh);
     this.scene.add(this.smoke.mesh, this.debris.mesh, this.sparks.mesh, this.skids.mesh);
 
     this.camPos = V(); this.camLook = V(); this.camUp = UP.clone();
@@ -75,8 +80,8 @@ export class RaceScene {
     this.cars = [];
   }
 
-  on(evt, fn) { this.listeners[evt] = fn; }
-  emit(evt, ...a) { this.listeners[evt]?.(...a); }
+  on(evt, fn) { (this.listeners[evt] ||= []).push(fn); }
+  emit(evt, ...a) { for (const fn of this.listeners[evt] || []) fn(...a); }
 
   get cameraMode() { return CAMERAS[this.camIndex]; }
   cycleCamera() {
@@ -103,6 +108,8 @@ export class RaceScene {
     }
     for (const c of this.cars) this.scene.remove(c.model.root);
     if (this.flag) this.scene.remove(this.flag);
+    this.env?.dispose();
+    this.crowd?.dispose(); this.crowd = null;
 
     this.def = def;
     this.laps = opts.laps || 3;
@@ -117,6 +124,10 @@ export class RaceScene {
     this.plan = computeSpeedPlan(this.track, this.line).v;
     this.flag = this.buildFlag();
     this.scene.add(this.flag);
+    this.opts = { time: opts.time || 'afternoon', weather: opts.weather || 'dry', quality: opts.quality || 'quality' };
+    this.env = new Environment(this);
+    this.marshals = this.built.marshals;
+    this.sun.castShadow = this.opts.quality !== 'performance';
 
     this.cars = TEAMS.map((team) => {
       const model = buildCar(team);
@@ -125,11 +136,19 @@ export class RaceScene {
       return { team, model, physics, code: code(team.driver), isPlayer: team.id === playerTeam.id, q: new THREE.Quaternion() };
     });
     this.player = this.cars.find((c) => c.isPlayer);
+    this.crowdDensity = this.opts.quality === 'performance' ? 0.4 : 0.75;
     this.restart();
   }
 
   restart() {
     const rnd = seeded(Date.now() & 0xffff);
+    if (!this.env.built) { this.env.setup(this.opts.time, this.opts.weather, rnd, this.track.length / 52); this.env.built = true; }
+    else this.env.resetWeather(rnd, this.track.length / 52);
+    this.crowd?.dispose();
+    this.crowd = this.built.stands.length ? new Crowd(this.scene, this.built.stands, this.player.team, this.crowdDensity, rnd) : null;
+    for (const m of this.marshals) { m.active = 0; m.flag.visible = false; }
+    this.incidentCD = new Map();
+    this.battleT = 0;
     // Grid: AI ordered by team rating with a small shuffle, player starts P6
     const rating = (t) => t.stats.power + t.stats.aero + t.stats.grip + rnd() * 3;
     const ai = this.cars.filter((c) => !c.isPlayer).sort((a, b) => rating(b.team) - rating(a.team));
@@ -145,6 +164,7 @@ export class RaceScene {
       c.ai = c.isPlayer ? null : new AIDriver(c, this, this.difficulty, rnd);
       // Strategy: start tyre and planned stop lap (AI); player uses the garage choice
       c.plan = c.isPlayer ? { compound: this.startCompound, stopLap: null } : this.aiPlan(rnd);
+      if (!c.isPlayer && this.env.wetness > 0.25) c.plan = { compound: this.env.wetness > 0.6 ? 'wet' : 'inter', stopLap: null };
       c.cond = new CarCondition(c.plan.compound, this.laps, this.track.length, c.team.stats.reliability, rnd);
       c.physics.mods = c.cond.mods;
       c.model.setCompound(c.plan.compound);
@@ -168,7 +188,7 @@ export class RaceScene {
     this.playerFinishedAt = null;
     this.flag.visible = false;
     this.snapCamera = true;
-    this.smoke.clear(); this.debris.clear(); this.sparks.clear(); this.skids.clear();
+    this.smoke.clear(); this.debris.clear(); this.sparks.clear(); this.skids.clear(); this.spray.clear();
     for (const pod of this.built.lamps) for (const l of pod) l.material.emissiveIntensity = 0;
     this.updateProgress();
     this.sortPositions();
@@ -200,7 +220,7 @@ export class RaceScene {
 
   defaultChoice(c) {
     const left = Math.max(0, this.laps - c.lap);
-    return { compound: CarCondition.suggest(left), fw: c.cond.frontWingDamage > 0.25, rw: c.cond.rw > 0.25,
+    return { compound: CarCondition.suggest(left, this.env.wetness), fw: c.cond.frontWingDamage > 0.25, rw: c.cond.rw > 0.25,
       fuel: c.cond.fuel < c.cond.fuelPerLap * (left + 0.2) };
   }
 
@@ -209,6 +229,10 @@ export class RaceScene {
     if (cond.puncture >= 0) return true;
     if (lapsLeft <= 1) return false;                         // never stop on the last lap
     if (cond.frontWingDamage > 0.45 || cond.rw > 0.4) return true;
+    // Wrong tyres for the conditions
+    const w = this.env.wetness, rain = cond.compound.rain;
+    if ((!rain && w > 0.35) || (rain && w < 0.15)) return true;
+    if (cond.compound.id === 'inter' && w > 0.75 && lapsLeft >= 3) return true;
     if (cond.maxWear > 0.78) return true;
     if (c.plan.stopLap && c.lap >= c.plan.stopLap && cond.stops === 0) return true;
     // Undercut: stuck behind someone for a while and the stop is due next lap
@@ -218,6 +242,7 @@ export class RaceScene {
 
   onPitStopStart(c, run) {
     if (this.camera.position.distanceTo(c.model.root.position) < 250 || c.isPlayer) c.crew = new PitCrew(this.scene, c, run);
+    if (c.isPlayer || this.camera.position.distanceTo(c.model.root.position) < 80) this.emit('sfx', 'wheelgun');
     c.onTyresFitted = () => c.model.setCompound(run.choice.compound);
     if (c.isPlayer) this.emit('pitstop', 'start', run);
   }
@@ -247,6 +272,10 @@ export class RaceScene {
     return true;
   }
 
+  weatherRadio(kind) {
+    this.emit('radio', kind === 'rain' ? 'Rain is starting. Inters will be the call.' : 'Track is drying. Slicks soon.');
+  }
+
   radio(c, key, text) {
     if (!c.isPlayer || c.radioFlags[key]) return;
     c.radioFlags[key] = true;
@@ -259,12 +288,14 @@ export class RaceScene {
       if (ev.type === 'wing') {
         const pos = c.model.breakWing(ev.side);
         if (pos) this.spawnDebris(pos, c.team, p);
+        this.incident(c, 'wing');
         this.radio(c, 'wing' + ev.side, 'Front wing damage. Box this lap.');
       } else if (ev.type === 'rearwing') {
         c.model.damageRearWing(cond.rw);
         this.radio(c, 'rw', 'Rear wing damaged, we are losing downforce.');
       } else if (ev.type === 'puncture') {
         c.model.setPuncture(ev.wheel);
+        this.incident(c, 'puncture');
         this.radio(c, 'punct', 'Puncture! Box, box.');
         if (c.isPlayer) c.boxReq = true;
       } else if (ev.type === 'fault') {
@@ -279,7 +310,8 @@ export class RaceScene {
     if (cond.maxWear > 0.75 && lapsLeft > 1) this.radio(c, 'wear1', 'Tyres are going off. Box this lap?');
     if (cond.maxWear > 0.92 && lapsLeft > 1) this.radio(c, 'wear2', 'Tyres are gone! Box, box.');
     if (cond.engineT > 122) this.radio(c, 'heat', 'Engine temps high. Pull out of the tow.');
-    if (c.lap > 0 && cond.fuel < cond.fuelPerLap * this.lapsRemaining(c) * 0.92) this.radio(c, 'fuel', 'Fuel is critical. Lift and coast.');
+    // (skip right at the line, where the lap counter updates a step later)
+    if (c.lap > 0 && c.physics.i > 100 && cond.fuel < cond.fuelPerLap * this.lapsRemaining(c) * 0.92) this.radio(c, 'fuel', 'Fuel is critical. Lift and coast.');
   }
 
   spawnDebris(pos, team, p) {
@@ -288,6 +320,83 @@ export class RaceScene {
       this.debris.spawn(pos.x, pos.y + 0.2, pos.z,
         p.vx * 0.5 + (Math.random() - 0.5) * 8, 2 + Math.random() * 5, p.vz * 0.5 + (Math.random() - 0.5) * 8,
         1.4 + Math.random(), 0.12 + Math.random() * 0.14, cols[k % cols.length], 12);
+    }
+  }
+
+  // Crowd, marshals and yellow flags for things happening on track
+  updateRaceAtmosphere(dt) {
+    // Wall hits big enough to be an incident
+    for (const c of this.cars) {
+      const p = c.physics;
+      if (p.hitWall > 0.8 && p.speed > 10) this.incident(c, 'hit');
+      if (p.hitWall > 0.4 && (c.isPlayer || c.model.root.position.distanceTo(this.camera.position) < 60)) {
+        if (!c.sfxCD || this.time > c.sfxCD) { c.sfxCD = this.time + 0.5; this.emit('sfx', 'impact', p.hitWall * 10); }
+      }
+    }
+    // Close battles passing a stand
+    this.battleT += dt;
+    if (this.battleT > 1 && this.crowd && this.order) {
+      this.battleT = 0;
+      for (let k = 1; k < this.order.length; k++) {
+        const a = this.order[k - 1], b = this.order[k];
+        if (a.finished || b.finished || a.pit || b.pit) continue;
+        if (Math.abs(b.gap - a.gap) < 0.5 && b.gap >= 0) this.crowd.react('stand', b.model.root.position, 100, 2);
+      }
+    }
+    // Marshal flags
+    let yellow = false;
+    const pm = this.player.physics.i * this.track.spacing;
+    for (const m of this.marshals) {
+      if (m.active > 0) {
+        m.active -= dt;
+        m.flag.visible = m.active > 0;
+        m.cloth.rotation.y = Math.sin(this.time * 9) * 0.6;
+        m.flag.rotation.z = Math.sin(this.time * 4.5) * 0.4;
+        let ahead = m.m - pm;
+        if (ahead < -this.track.length / 2) ahead += this.track.length;
+        if (ahead > 0 && ahead < 400) yellow = true;
+      }
+    }
+    if (yellow !== this.yellow) { this.yellow = yellow; this.emit('yellow', yellow); }
+  }
+
+  incident(c, kind) {
+    const last = this.incidentCD.get(c) || -99;
+    if (this.time - last < 4) return;
+    this.incidentCD.set(c, this.time);
+    const pos = c.model.root.position;
+    if (this.crowd) this.crowd.react('gasp', pos, 150, 2.5);
+    if (pos.distanceTo(this.camera.position) < 150) this.emit('sfx', kind === 'wing' ? 'crack' : 'gasp');
+    // Yellow flags at the posts before the incident
+    const im = c.physics.i * this.track.spacing, L = this.track.length;
+    for (const m of this.marshals) {
+      let before = im - m.m;
+      if (before < -L / 2) before += L; else if (before > L / 2) before -= L;
+      if (before >= -30 && before < 420) m.active = 8;
+    }
+  }
+
+  flares(level) {
+    if (!this.crowd) return;
+    const cols = [0xff3b2e, 0xffd21a, this.player.team.primary, 0xf4f4f4];
+    for (const sec of this.crowd.sections) {
+      if (level < 2 && sec.k % 2) continue;
+      const row = this.crowd.frontRow(sec);
+      for (let n = 0; n < Math.min(3 * level, row.length); n++) {
+        const p = row[Math.floor(Math.random() * row.length)];
+        for (let k = 0; k < 6; k++) this.smoke.spawn(p.x, p.y + 1, p.z, (Math.random() - 0.5) * 2, 2 + Math.random() * 2, (Math.random() - 0.5) * 2,
+          2.5 + Math.random() * 2, 0.6 + Math.random() * 0.4, cols[(n + k) % cols.length]);
+      }
+    }
+  }
+
+  confetti(level) {
+    const f = this.track.frame(0);
+    const cols = [0xff3b2e, 0xffd21a, 0x1e9fe6, 0x1fd15a, 0xf4f4f4, this.player.team.primary];
+    for (let k = 0; k < 140 * level; k++) {
+      const d = (Math.random() - 0.5) * (this.track.HW[0] * 2 + 10);
+      this.debris.spawn(f.cx + f.rx * d + (Math.random() - 0.5) * 20, f.cy + 9 + Math.random() * 6, f.cz + f.rz * d + (Math.random() - 0.5) * 20,
+        (Math.random() - 0.5) * 3, -1 - Math.random(), (Math.random() - 0.5) * 3, 3.5 + Math.random() * 2, 0.12, cols[k % cols.length], 1.5);
     }
   }
 
@@ -333,6 +442,8 @@ export class RaceScene {
       L.phase = 'go';
       this.started = true;
       this.emit('lights', 'go');
+      if (this.crowd) { this.crowd.react('stand', null, 1e9, 6); this.flares(1); }
+      this.emit('sfx', 'roar', 1);
       return true;
     }
     return false;
@@ -351,6 +462,9 @@ export class RaceScene {
     if (!go) return;
     this.raceTime += dt;
     this.lastDt = dt;
+    this.env.update(dt, this.raceTime, this.started);
+    for (const c of this.cars) c.cond.wet = this.env.wetness;
+    this.updateRaceAtmosphere(dt);
     this.updateSlipstream(dt);
     const h = dt / 2;
     const P = this.track.def.pit;
@@ -483,7 +597,12 @@ export class RaceScene {
           if (!c.finished && c.lap >= this.laps) {
             c.finished = true;
             c.finishTime = this.raceTime + c.penalty;
-            if (!this.leaderFinished) { this.leaderFinished = true; this.flag.visible = true; this.emit('chequered', c); }
+            if (!this.leaderFinished) {
+              this.leaderFinished = true; this.flag.visible = true; this.emit('chequered', c);
+              if (this.crowd) this.crowd.react('cheer', null, 1e9, c.isPlayer ? 14 : 9);
+              this.flares(c.isPlayer ? 2 : 1); this.confetti(c.isPlayer ? 2 : 1);
+              this.emit('sfx', 'roar', c.isPlayer ? 1.4 : 1);
+            }
             if (c.isPlayer) { this.playerFinishedAt = this.time; this.emit('finish', c); }
           }
           c.lap++;
@@ -516,6 +635,11 @@ export class RaceScene {
       const prev = c.pos;
       c.pos = k + 1;
       if (c.isPlayer && prev !== c.pos && this.started) this.emit('position', c.pos, prev);
+      if (this.started && prev > c.pos && !c.finished && !c.pit && this.crowd) {
+        const big = c.isPlayer || c.pos === 1;
+        this.crowd.react('cheer', c.model.root.position, big ? 170 : 110, big ? 4.5 : 3);
+        if (big) this.emit('sfx', 'cheer', c.model.root.position);
+      }
       if (c === leader) c.gap = 0;
       else if (c.finished) c.gap = c.finishTime - leader.finishTime;
       else if (leader.prog - c.prog > L && !leader.finished) c.gap = -Math.floor((leader.prog - c.prog) / L);
@@ -573,6 +697,16 @@ export class RaceScene {
     for (const c of this.cars) {
       const p = c.physics, root = c.model.root;
       const near = root.position.distanceTo(camP) < 90;
+      const wet = this.env.wetness;
+      // Spray behind the car on a wet track (light, short-lived mist)
+      if (near && wet > 0.2 && p.speed > 15 && tick) {
+        const back = new THREE.Vector3(0, 0.25, 2.3).applyMatrix4(root.matrixWorld);
+        // The player's own spray would fill the chase camera, so only rivals throw it
+        const n = c.isPlayer ? 0 : Math.ceil(wet * 2);
+        for (let k = 0; k < n; k++) this.spray.spawn(back.x + (Math.random() - 0.5) * 1.4, back.y, back.z + (Math.random() - 0.5) * 1.4,
+          p.vx * 0.6 + (Math.random() - 0.5) * 1.5, 0.4 + Math.random() * 0.6, p.vz * 0.6 + (Math.random() - 0.5) * 1.5,
+          0.3 + wet * 0.2, 0.15 + wet * 0.08, 0xdfe4ea);
+      }
       c.model.setBrakeGlow(near ? p.brakeHeat * 1.4 - 0.15 : 0);
       if (!near) { for (const w of WHEELS) this.skids.lift(c.code + w.id); continue; }
       const sp = Math.max(0, p.speed);
@@ -626,7 +760,7 @@ export class RaceScene {
         this.smoke.spawn(ex.x, ex.y, ex.z, vel.x * 0.3, 1.5, vel.z * 0.3, 1.4, 0.3, cond.fault ? 0x3a3c40 : 0x9a9ea4);
       }
     }
-    this.smoke.update(dt); this.debris.update(dt); this.sparks.update(dt);
+    this.smoke.update(dt); this.debris.update(dt); this.sparks.update(dt); this.spray.update(dt);
   }
 
   // ---------------- cars + camera ----------------
@@ -645,7 +779,7 @@ export class RaceScene {
     c.model.root.quaternion.copy(c.q);
     c.model.root.position.set(p.x, p.y, p.z);
     c.model.root.updateMatrixWorld();
-    c.model.update(p.distance, -p.steer, false, this.time);
+    c.model.update(p.distance, -p.steer, this.env.rain > 0.1 || this.env.wetness > 0.4, this.time);
   }
 
   place(dt) {
@@ -721,7 +855,11 @@ export class RaceScene {
     if (this.flag.visible) for (const [m, x] of this.flagCells) m.position.z = Math.sin(this.time * 9 - x * 0.9) * 0.12 * x / 5;
 
     this.built.sky.position.copy(this.camera.position);
-    this.sun.position.set(pos.x + 40, pos.y + 90, pos.z + 30);
+    this.env.updateRain(dt, this.camera, new THREE.Vector3(p.vx, 0, p.vz));
+    this.env.updateGlare(this.camera);
+    this.crowd?.update(dt, this.camera.position);
+    const sd = this.env.sunDir || new THREE.Vector3(0.4, 0.9, 0.3);
+    this.sun.position.set(pos.x + sd.x * 100, pos.y + sd.y * 100, pos.z + sd.z * 100);
     this.sun.target.position.copy(pos);
   }
 

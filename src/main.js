@@ -7,6 +7,8 @@ import { TRACKS } from './tracks/defs.js';
 import { DIFFICULTY } from './race/ai.js';
 import { Input } from './ui/input.js';
 import { SpeedLines } from './fx/effects.js';
+import { Sound } from './audio/sound.js';
+import { TIMES, WEATHER } from './world/environment.js';
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('view');
@@ -31,7 +33,12 @@ let trackIndex = +store.get('vgp.track', 0) || 0;
 let laps = +store.get('vgp.laps', 3) || 3;
 let diffId = store.get('vgp.diff', 'medium');
 let tyreId = store.get('vgp.tyre', 'medium');
-if (!['soft', 'medium', 'hard'].includes(tyreId)) tyreId = 'medium';
+if (!['soft', 'medium', 'hard', 'inter', 'wet'].includes(tyreId)) tyreId = 'medium';
+let weatherId = store.get('vgp.weather', 'dry'); if (!WEATHER[weatherId]) weatherId = 'dry';
+let timeId = store.get('vgp.time', 'afternoon'); if (!TIMES[timeId]) timeId = 'afternoon';
+let quality = store.get('vgp.gfx', 'quality');
+const sound = new Sound();
+sound.enabled = store.get('vgp.sound', 'on') !== 'off';
 if (!DIFFICULTY[diffId]) diffId = 'medium';
 
 const viewport = new Viewport(stage, renderer, (vp) => {
@@ -89,12 +96,30 @@ Object.values(DIFFICULTY).forEach((d) => {
   b.onclick = () => { diffId = d.id; store.set('vgp.diff', d.id); syncPicks(); };
   $('diffPick').appendChild(b);
 });
-[['soft', 'S'], ['medium', 'M'], ['hard', 'H']].forEach(([id, l]) => {
+[['soft', 'S'], ['medium', 'M'], ['hard', 'H'], ['inter', 'I'], ['wet', 'W']].forEach(([id, l]) => {
   const b = document.createElement('button'); b.textContent = l; b.dataset.v = id; b.className = 'tyre-' + l.toLowerCase();
   b.onclick = () => { tyreId = id; store.set('vgp.tyre', id); syncPicks(); };
   $('tyrePick').appendChild(b);
 });
+[['dry', 'DRY'], ['cloudy', 'CLOUD'], ['rain', 'RAIN'], ['changing', 'MIX']].forEach(([id, l]) => {
+  const b = document.createElement('button'); b.textContent = l; b.dataset.v = id;
+  b.onclick = () => { weatherId = id; store.set('vgp.weather', id); syncPicks(); };
+  $('weatherPick').appendChild(b);
+});
+[['morning', 'AM'], ['afternoon', 'PM'], ['sunset', 'DUSK'], ['night', 'NIGHT']].forEach(([id, l]) => {
+  const b = document.createElement('button'); b.textContent = l; b.dataset.v = id;
+  b.onclick = () => { timeId = id; store.set('vgp.time', id); syncPicks(); };
+  $('timePick').appendChild(b);
+});
 function syncPicks() {
+  // Night racing only on the floodlit oval
+  const ovalPicked = TRACKS[trackIndex].style === 'oval';
+  if (!ovalPicked && timeId === 'night') timeId = 'sunset';
+  $('weatherPick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === weatherId));
+  $('timePick').querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.v === timeId);
+    b.classList.toggle('disabled', b.dataset.v === 'night' && !ovalPicked);
+  });
   $('tyrePick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === tyreId));
   [...pick.children].forEach((c, i) => c.classList.toggle('on', i === trackIndex));
   $('lapPick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === laps));
@@ -105,7 +130,7 @@ syncPicks();
 $('prev').onclick = () => showTeam(garage.next(-1));
 $('next').onclick = () => showTeam(garage.next(1));
 $('cam').onclick = () => { $('camName').textContent = garage.cyclePreset(); };
-$('driveBtn').onclick = () => startRace();
+$('driveBtn').onclick = () => { sound.unlock(); startRace(); };
 
 window.addEventListener('keydown', (e) => {
   if (mode === 'garage') {
@@ -159,9 +184,10 @@ function ensureRace() {
   race.on('lights', (n) => {
     const el = $('lightsMsg');
     if (n === 'go') {
+      sound.goBeep();
       el.className = 'lights'; el.textContent = 'GO!';
       setTimeout(() => { if (el.textContent === 'GO!') el.textContent = ''; }, 1200);
-    } else { el.className = 'lights dots'; el.textContent = '●'.repeat(n) + '○'.repeat(5 - n); }
+    } else { el.className = 'lights dots'; el.textContent = '●'.repeat(n) + '○'.repeat(5 - n); if (n > 0) sound.lightBeep(); }
   });
   race.on('lap', (c) => {
     $('lapLast').textContent = fmt(c.last);
@@ -174,7 +200,16 @@ function ensureRace() {
     $('penChip').textContent = total ? `+${total}s` : '';
   });
   race.on('chequered', () => banner('CHEQUERED FLAG', 'final', 2000));
-  race.on('radio', (text) => radio(text));
+  race.on('radio', (text) => { radio(text); sound.radio(); });
+  race.on('yellow', (on) => $('yflag').classList.toggle('show', on));
+  race.on('sfx', (kind, arg) => {
+    if (kind === 'roar') sound.roar(arg);
+    else if (kind === 'cheer') sound.roar(0.5);
+    else if (kind === 'impact') sound.impact(arg);
+    else if (kind === 'crack') sound.crack();
+    else if (kind === 'gasp') sound.gasp();
+    else if (kind === 'wheelgun') sound.wheelGun();
+  });
   race.on('pitstop', (stage, run) => {
     if (stage === 'enter') { radio('Box confirmed. Limiter on.'); showPitBoard(run); }
     if (stage === 'start') { $('pitBoard').classList.add('hidden'); }
@@ -191,7 +226,8 @@ function startRace() {
   ensureRace();
   clearTimeout(resultsTimer);
   const def = TRACKS[trackIndex];
-  race.load(def, TEAMS[garage.index], { laps, difficulty: diffId, compound: tyreId });
+  race.load(def, TEAMS[garage.index], { laps, difficulty: diffId, compound: tyreId, weather: weatherId, time: timeId, quality });
+  $('yflag').classList.remove('show');
   $('pitBoard').classList.add('hidden');
   $('pitBtn').className = 'hudbtn pitbtn';
   $('radio').className = 'radio';
@@ -221,7 +257,7 @@ function showPitBoard(run) {
   const ch = run.choice, cond = race.player.cond;
   const tyres = $('pbTyres');
   tyres.innerHTML = '';
-  [['soft', 'S'], ['medium', 'M'], ['hard', 'H']].forEach(([id, l]) => {
+  [['soft', 'S'], ['medium', 'M'], ['hard', 'H'], ['inter', 'I'], ['wet', 'W']].forEach(([id, l]) => {
     const b = document.createElement('button');
     b.className = `tyre ${l.toLowerCase()}${ch.compound === id ? ' on' : ''}`;
     b.innerHTML = `<b>${l}</b><small>${id.toUpperCase()}</small>`;
@@ -259,6 +295,14 @@ function showCamToast(name) {
 }
 $('camBtn').onclick = () => showCamToast(race.cycleCamera().name);
 $('pmAssist').onclick = () => { $('assistName').textContent = race.cycleAssist().name; };
+const syncSettings = () => { $('soundName').textContent = sound.enabled ? 'ON' : 'OFF'; $('gfxName').textContent = quality === 'performance' ? 'PERFORMANCE' : 'QUALITY'; };
+syncSettings();
+$('pmSound').onclick = () => { sound.unlock(); sound.setEnabled(!sound.enabled); store.set('vgp.sound', sound.enabled ? 'on' : 'off'); syncSettings(); };
+$('pmGfx').onclick = () => {
+  quality = quality === 'performance' ? 'quality' : 'performance';
+  store.set('vgp.gfx', quality); syncSettings();
+  if (race) race.sun.castShadow = quality !== 'performance';   // crowd density applies from the next race
+};
 $('pauseBtn').onclick = togglePause;
 $('pmResume').onclick = () => setPaused(false);
 $('pmRestart').onclick = () => startRace();
@@ -267,6 +311,7 @@ $('pmRetire').onclick = () => { setPaused(false); race.retire(); };
 $('pmTrack').onclick = () => { trackIndex = (trackIndex + 1) % TRACKS.length; store.set('vgp.track', trackIndex); syncPicks(); startRace(); };
 const toGarage = () => {
   clearTimeout(resultsTimer);
+  sound.silence();
   setPaused(false);
   mode = 'garage';
   $('dhud').classList.add('hidden');
@@ -372,6 +417,33 @@ function drawTower() {
   $('tower').innerHTML = html;
 }
 
+function soundState() {
+  const c = race.player, p = c.physics, cam = race.camera;
+  const others = [];
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+  for (const o of race.cars) {
+    if (o === c || o.retired) continue;
+    const op = o.model.root.position;
+    const dist = op.distanceTo(cam.position);
+    if (dist > 160) continue;
+    const dir = op.clone().sub(cam.position).normalize();
+    const rel = new THREE.Vector3(o.physics.vx - p.vx, 0, o.physics.vz - p.vz);
+    others.push({ dist, rpm: o.physics.rpm, throttle: o.physics.input.throttle || 0, closing: -rel.dot(dir), pan: dir.dot(right) });
+  }
+  others.sort((a, b) => a.dist - b.dist);
+  const surf = p.surface;
+  return {
+    running: race.started || race.lights.lit > 0, paused: race.paused || !$('results').classList.contains('hidden'),
+    cockpit: race.cameraMode.id === 'cockpit', limiter: !!c.pit && c.pit.phase !== 'merge',
+    player: { rpm: p.rpm, throttle: p.input.throttle || (race.started ? 0 : 0.3), shifting: p.shiftT > 0, speed: Math.max(0, p.speed),
+      slide: Math.max(p.drift, p.slip, p.lockup ? 0.7 : 0) * (surf <= 1 ? 1 : 0), kerb: surf === 1 && p.speed > 20, gravel: surf === 3 },
+    others, engineVol: 1, crowdVol: 1,
+    crowdNear: race.crowd ? race.crowd.nearness(cam.position) : 0,
+    crowdExcite: race.crowd ? race.crowd.excitement(cam.position) : 0,
+    rain: race.env.rain,
+  };
+}
+
 const speedLines = new SpeedLines($('speedLines'));
 const wearColor = (w) => (w < 0.45 ? '#f4f4f4' : w < 0.7 ? '#ffd21a' : w < 0.88 ? '#ff8a1f' : '#ff3b3b');
 const WARN = (icon, red) => `<svg class="${red ? 'red' : ''}"><use href="#${icon}"/></svg>`;
@@ -430,6 +502,7 @@ function frame() {
     garage.render();
   } else {
     race.update(dt, input.read());
+    if (sound.ready) sound.update(soundState());
     hudTick += dt; slowTick += dt;
     if (hudTick > 0.05) { hudTick = 0; updateRaceHud(); drawMinimap(); }
     if (slowTick > 0.25) { slowTick = 0; drawTower(); updateStatus(); }
@@ -456,4 +529,5 @@ window.__app = {
   get race() { return race; },
   hud: () => { updateRaceHud(); drawMinimap(); drawTower(); updateStatus(); },
   results: showResults,
+  sound,
 };
