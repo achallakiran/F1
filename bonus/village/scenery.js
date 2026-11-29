@@ -18,7 +18,7 @@ const ZONES = [
 ];
 
 export function buildVillageScenery(track, group, ctx) {
-  const { dist, rnd, nearPit, BoxBatch } = ctx;
+  const { dist, rnd, nearPit, BoxBatch, lite } = ctx;
   const L = track.length, gy = track.groundY;
   const zoneAt = (m) => {
     for (const z of ZONES) {
@@ -124,13 +124,13 @@ export function buildVillageScenery(track, group, ctx) {
       // yard life
       const yx = jx + Math.sin(rot) * 5 + (rnd() - 0.5) * 3, yz = jz + Math.cos(rot) * 5;
       const p = rnd();
-      if (p < 0.18) K.cow(houses, yx, gy, yz, rnd() * 6, rnd);
+      if (lite && rnd() < 0.5) { /* lighter yards */ } else if (p < 0.18) K.cow(houses, yx, gy, yz, rnd() * 6, rnd);
       else if (p < 0.26) K.buffalo(houses, yx, gy, yz, rnd() * 6, rnd);
       else if (p < 0.36) K.goat(houses, yx, gy, yz, rnd() * 6, rnd);
       else if (p < 0.46) K.haystack(houses, yx + 2, gy, yz, rnd);
       else if (p < 0.56) K.pots(houses, yx, gy, yz, rot, rnd);
-      if (rnd() < 0.35) K.bananaPlant(nature, jx - Math.cos(rot) * 5, gy, jz + Math.sin(rot) * 5, rnd);
-      if (zone && d < 14 && rnd() < 0.5) K.villager(houses, yx, gy, yz, rot + Math.PI, rnd);
+      if (!lite && rnd() < 0.35) K.bananaPlant(nature, jx - Math.cos(rot) * 5, gy, jz + Math.sin(rot) * 5, rnd);
+      if (zone && d < 14 && rnd() < (lite ? 0.2 : 0.5)) K.villager(houses, yx, gy, yz, rot + Math.PI, rnd);
       continue;
     }
   }
@@ -146,8 +146,10 @@ export function buildVillageScenery(track, group, ctx) {
     const plot = crops[((Math.floor(x / 44) * 7 + Math.floor(z / 66) * 13) % crops.length + crops.length) % crops.length];
     const rot = 0.15;
     fields.at(x, gy, z, FC - 0.8, 0.18, FC - 0.8, rot, plot[0]);
-    fields.at(x, gy + 0.18, z, 1.0, 0.1, FC - 2, rot, plot[1]);              // furrow
-    fields.at(x, gy, z + FC / 2 - 0.3, FC, 0.32, 0.6, rot, 0x9b7650);          // bund
+    if (!lite) {
+      fields.at(x, gy + 0.18, z, 1.0, 0.1, FC - 2, rot, plot[1]);              // furrow
+      fields.at(x, gy, z + FC / 2 - 0.3, FC, 0.32, 0.6, rot, 0x9b7650);          // bund
+    }
     const t = rnd();
     if (t < 0.04) K.neem(nature, x + cell / 2, gy, z, rnd);
     else if (t < 0.06) K.palm(nature, x + cell / 2, gy, z, rnd);
@@ -168,7 +170,7 @@ export function buildVillageScenery(track, group, ctx) {
   for (let m = 0; m < L; m += 28) {
     const i = track.idx(Math.round(m / track.spacing));
     for (const s of [-1, 1]) {
-      if (rnd() < 0.4) continue;
+      if (rnd() < (lite ? 0.7 : 0.4)) continue;
       const sd = s > 0 ? track.right : track.left;
       const [x, , z] = track.point(i, s * (sd.barrier[i] + 4 + rnd() * 4));
       if (!free(x, z, 2.5) || (nearPit(x, z) && s === track.def.pit.side)) continue;

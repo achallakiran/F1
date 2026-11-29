@@ -137,7 +137,7 @@ export class RaceScene {
     this.startCompound = COMPOUND[opts.compound] ? opts.compound : 'medium';
     this.difficulty = DIFFICULTY[opts.difficulty] || DIFFICULTY.medium;
     this.track = new Track(def);
-    this.built = buildTrack(this.track);
+    this.built = buildTrack(this.track, { lite: !!opts.lite });
     this.scene.add(this.built.group, this.built.sky);
     this.scene.fog = new THREE.Fog(def.theme.fog, 260, 2300);
     this.scene.background = new THREE.Color(def.theme.fog);

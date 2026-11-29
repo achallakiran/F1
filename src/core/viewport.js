@@ -22,6 +22,13 @@ export class Viewport {
 
   get size() { return LOGICAL[this.orientation]; }
 
+  // Fraction of the native pixel ratio to render at (graphics governor)
+  setRenderScale(k) {
+    if (Math.abs((this.renderScale || 1) - k) < 0.01) return;
+    this.renderScale = k;
+    this.resize();
+  }
+
   resize() {
     const vw = window.innerWidth, vh = window.innerHeight;
     const orientation = vw >= vh ? 'landscape' : 'portrait';
@@ -36,7 +43,7 @@ export class Viewport {
     document.body.classList.toggle('landscape', orientation === 'landscape');
 
     // Render at the on-screen pixel size (capped) for crisp voxels.
-    const pr = Math.min(2, (window.devicePixelRatio || 1) * scale);
+    const pr = Math.min(2, (window.devicePixelRatio || 1) * scale) * (this.renderScale || 1);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
 

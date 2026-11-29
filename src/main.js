@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Viewport } from './core/viewport.js';
+import { PerfGovernor } from './core/perf.js';
 import { GarageScene } from './scenes/garage.js';
 import { RaceScene } from './scenes/race.js';
 import { TEAMS } from './cars/teams.js';
@@ -47,7 +48,6 @@ let tyreId = store.get('vgp.tyre', 'medium');
 if (!['soft', 'medium', 'hard', 'inter', 'wet'].includes(tyreId)) tyreId = 'medium';
 let weatherId = store.get('vgp.weather', 'dry'); if (!WEATHER[weatherId]) weatherId = 'dry';
 let timeId = store.get('vgp.time', 'afternoon'); if (!TIMES[timeId]) timeId = 'afternoon';
-let quality = store.get('vgp.gfx', 'quality');
 const sound = new Sound();
 sound.enabled = store.get('vgp.sound', 'on') !== 'off';
 if (!DIFFICULTY[diffId]) diffId = 'medium';
@@ -64,6 +64,7 @@ const viewport = new Viewport(stage, renderer, (vp) => {
   podium.setOrientation(vp.orientation, w, h);
   race?.setOrientation(vp.orientation, w, h);
 });
+const perf = new PerfGovernor(viewport, store);
 
 // ---------------- Garage HUD ----------------
 const chips = $('chips');
@@ -274,7 +275,8 @@ function startRace() {
   const def = TRACKS[trackIndex];
   race.awarded = undefined;
   recorder?.dispose();
-  race.load(def, TEAMS[garage.index], { laps, difficulty: diffId, compound: tyreId, weather: weatherId, time: timeId, quality });
+  race.load(def, TEAMS[garage.index], { laps, difficulty: diffId, compound: tyreId, weather: weatherId, time: timeId, quality: perf.lite ? 'performance' : 'quality', lite: perf.lite });
+  perf.attach(race);
   // Optional per-track extras (bonus modules): ambient sound, event hooks
   trackDetach?.(); trackDetach = null;
   if (def.attach) { try { trackDetach = def.attach({ race, sound }) || null; } catch (e) { console.error(e); } }
@@ -341,6 +343,7 @@ function setPaused(p) {
   if (!race) return;
   race.paused = p;
   $('pauseMenu').classList.toggle('hidden', !p);
+  if (p) syncSettings();
 }
 const togglePause = () => { if ($('results').classList.contains('hidden')) setPaused(!race.paused); };
 let toastTimer = 0;
@@ -358,13 +361,11 @@ $('pmAutoPit').onclick = () => {
   $('autoPitName').textContent = race.autoPitPuncture ? 'ON' : 'OFF';
 };
 $('pmAssist').onclick = () => { $('assistName').textContent = race.cycleAssist().name; syncPicks(); };
-const syncSettings = () => { $('soundName').textContent = sound.enabled ? 'ON' : 'OFF'; $('gfxName').textContent = quality === 'performance' ? 'PERFORMANCE' : 'QUALITY'; };
+const syncSettings = () => { $('soundName').textContent = sound.enabled ? 'ON' : 'OFF'; $('gfxName').textContent = perf.label; };
 syncSettings();
 $('pmSound').onclick = () => { sound.unlock(); sound.setEnabled(!sound.enabled); store.set('vgp.sound', sound.enabled ? 'on' : 'off'); syncSettings(); };
 $('pmGfx').onclick = () => {
-  quality = quality === 'performance' ? 'quality' : 'performance';
-  store.set('vgp.gfx', quality); syncSettings();
-  if (race) race.sun.castShadow = quality !== 'performance';   // crowd density applies from the next race
+  perf.cycle(); syncSettings();   // resolution and shadows change now; scenery density from the next race
 };
 $('pauseBtn').onclick = togglePause;
 $('pmResume').onclick = () => setPaused(false);
@@ -374,6 +375,7 @@ $('pmRetire').onclick = () => { setPaused(false); race.retire(); };
 $('pmTrack').onclick = () => { trackIndex = (trackIndex + 1) % TRACKS.length; store.set('vgp.track', trackIndex); syncPicks(); startRace(); };
 const toGarage = () => {
   clearTimeout(resultsTimer);
+  perf.detach();
   trackDetach?.(); trackDetach = null;
   sound.silence();
   setPaused(false);
@@ -423,6 +425,7 @@ function showResults() {
   sound.silence();
   sound.cheer?.();
   mode = 'podium';
+  perf.detach();
   $('dhud').classList.add('podium');
 }
 
@@ -599,6 +602,7 @@ function frame() {
     garage.render();
   } else {
     race.update(dt, input.read());
+    if (!race.paused) perf.sample(dt);
     recorder?.update();
     if (sound.ready) sound.update(soundState());
     hudTick += dt; slowTick += dt;
@@ -639,6 +643,7 @@ function skipIntro() {
 }
 function showTitle() {
   skipIntro();
+  perf.detach();
   mode = 'title';
   title.setTeam(TEAMS[garage.index]);
   $('hud').classList.add('hidden');
@@ -652,7 +657,7 @@ function showTitle() {
 }
 function syncTitleSettings() {
   $('sSoundV').textContent = sound.enabled ? 'ON' : 'OFF';
-  $('sGfxV').textContent = quality === 'performance' ? 'PERFORMANCE' : 'QUALITY';
+  $('sGfxV').textContent = perf.mode.toUpperCase();
   const pid = store.get('vgp.assists', 'standard');
   $('sAssistV').textContent = (PRESETS[pid] || PRESETS.standard).name;
   $('sAutoPitV').textContent = store.get('vgp.autopit', 'off') === 'on' ? 'ON' : 'OFF';
@@ -662,7 +667,7 @@ $('tGarage').onclick = () => { toGarage(); showTeam(TEAMS[garage.index]); };
 $('tSettings').onclick = () => { syncTitleSettings(); $('tSetPanel').classList.toggle('hidden'); };
 $('sClose').onclick = () => $('tSetPanel').classList.add('hidden');
 $('sSound').onclick = () => { sound.unlock(); sound.setEnabled(!sound.enabled); store.set('vgp.sound', sound.enabled ? 'on' : 'off'); syncTitleSettings(); };
-$('sGfx').onclick = () => { quality = quality === 'performance' ? 'quality' : 'performance'; store.set('vgp.gfx', quality); syncTitleSettings(); };
+$('sGfx').onclick = () => { perf.cycle(); perf.detach(); syncTitleSettings(); };
 $('sAssist').onclick = () => {
   const ids = Object.keys(PRESETS), cur = store.get('vgp.assists', 'standard');
   const next = ids[(ids.indexOf(cur) + 1) % ids.length];
@@ -694,6 +699,7 @@ function updateSetupInfo() {
 }
 function openSetup() {
   skipIntro();
+  perf.detach();
   showUpgrades(false);
   mode = 'setup';
   sound.silence();

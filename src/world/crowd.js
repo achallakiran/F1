@@ -2,36 +2,39 @@
 // Three instanced meshes (body, head, raised arms) + flags, so the whole crowd
 // costs four draw calls. Only sections near the camera are animated.
 import * as THREE from 'three';
-import { VoxelGrid } from '../voxel/VoxelGrid.js';
 
 const SHIRTS = [0xd8262b, 0x1e9fe6, 0xf2c014, 0xf4f4f4, 0x1fd15a, 0xff7a12, 0x3a1fb8, 0x14161a, 0xb7bec6, 0xff2e7a];
 const SKIN = [0xf1c9a5, 0xd9a57a, 0xb47a52, 0x8a5a3a, 0x5e3b26];
 
-function personGeo() {
-  const g = new VoxelGrid();
-  g.box(-2, 1, 0, 1, 0, 3, 0x2a2e38);         // legs (seated, forward)
-  g.box(-2, 1, 2, 7, -1, 1, 0xffffff);        // torso (tinted by instance colour)
-  g.box(-3, -3, 3, 6, -1, 1, 0xffffff);       // arms down
-  g.box(2, 2, 3, 6, -1, 1, 0xffffff);
-  return g.toGeometry(0.11, [-0.5, 0, -0.5], 0.03);
+// Each figure part is a few solid blocks (12 triangles each) instead of
+// per-voxel faces: the crowd is thousands of instances, so this keeps it cheap.
+function blocks(list, s, o) {
+  const pos = [], nor = [], col = [], idx = [];
+  const c = new THREE.Color();
+  for (const [x0, x1, y0, y1, z0, z1, hex] of list) {
+    const g = new THREE.BoxGeometry((x1 - x0 + 1) * s, (y1 - y0 + 1) * s, (z1 - z0 + 1) * s);
+    g.translate(((x0 + x1 + 1) / 2 + o[0]) * s, ((y0 + y1 + 1) / 2 + o[1]) * s, ((z0 + z1 + 1) / 2 + o[2]) * s);
+    const P = g.attributes.position, N = g.attributes.normal, base = pos.length / 3;
+    c.setHex(hex);
+    for (let k = 0; k < P.count; k++) { pos.push(P.getX(k), P.getY(k), P.getZ(k)); nor.push(N.getX(k), N.getY(k), N.getZ(k)); col.push(c.r, c.g, c.b); }
+    for (const v of g.index.array) idx.push(v + base);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
 }
-function headGeo() {
-  const g = new VoxelGrid();
-  g.box(-1, 0, 8, 10, -1, 1, 0xffffff);
-  return g.toGeometry(0.11, [-0.5, 0, -0.5], 0.02);
-}
-function armsGeo() {
-  const g = new VoxelGrid();
-  g.box(-3, -3, 7, 12, 0, 0, 0xffffff);
-  g.box(2, 2, 7, 12, 0, 0, 0xffffff);
-  return g.toGeometry(0.11, [-0.5, 0, -0.5], 0.02);
-}
-function flagGeo() {
-  const g = new VoxelGrid();
-  g.box(0, 0, 0, 16, 0, 0, 0x8a8f96);
-  g.box(1, 7, 11, 16, 0, 0, 0xffffff);
-  return g.toGeometry(0.11, [0, 0, 0], 0.02);
-}
+const personGeo = () => blocks([
+  [-2, 1, 0, 1, 0, 3, 0x2a2e38],      // legs (seated, forward)
+  [-2, 1, 2, 7, -1, 1, 0xffffff],     // torso (tinted by instance colour)
+  [-3, -3, 3, 6, -1, 1, 0xffffff],    // arms down
+  [2, 2, 3, 6, -1, 1, 0xffffff],
+], 0.11, [-0.5, 0, -0.5]);
+const headGeo = () => blocks([[-1, 0, 8, 10, -1, 1, 0xffffff]], 0.11, [-0.5, 0, -0.5]);
+const armsGeo = () => blocks([[-3, -3, 7, 12, 0, 0, 0xffffff], [2, 2, 7, 12, 0, 0, 0xffffff]], 0.11, [-0.5, 0, -0.5]);
+const flagGeo = () => blocks([[0, 0, 0, 16, 0, 0, 0x8a8f96], [1, 7, 11, 16, 0, 0, 0xffffff]], 0.11, [0, 0, 0]);
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 

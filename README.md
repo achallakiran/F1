@@ -4,7 +4,13 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Bonus stage (build 0.10)
+## Status: Phase 8.5 phone performance (build 0.11)
+
+- Graphics setting now AUTO (default) / QUALITY / PERFORMANCE. AUTO watches the frame rate in races and steps down (85% resolution → no shadows → 70% resolution) or back up; if a device settles low, the next race also uses lighter scenery.
+- PERFORMANCE: 70% resolution, no shadows, lighter scenery (fewer trees, simpler town and village props, lighter fields) and a smaller crowd.
+- Crowd figures rebuilt from solid blocks: same look, about 2 million fewer triangles. Triangles drawn per frame dropped from 2.3-3.4 M to about 1.1-1.2 M (Quality) and 0.7-1.0 M (Performance).
+
+## Bonus stage (build 0.10)
 
 - Bonus track: Sonpur Village Run (3.14 km) through a big Indian village: earth-coloured road, terracotta-and-white kerbs, wooden picket fences, round mud huts with white motifs and thatch, tile-roof cottages, flat-roof houses with a cot on the roof, tin sheds, a temple by its pond, the great banyan at the hairpin, the bazaar and fair ground, fields to the hills, a canal, a mango orchard, the well and hand pump, cows, buffaloes and goats (decoration), villagers, and a mechanic's-yard pit lane. Birds, temple bells and a dhol at the finish.
 - It is a separate module in `bonus/village/`. To remove it: delete that folder and the import line in `src/main.js`.

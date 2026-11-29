@@ -367,7 +367,7 @@ function noise2(x, z) {
   return (s(x * 0.011) * c(z * 0.013) + 0.6 * s(x * 0.027 + 1.3) * s(z * 0.021 + 0.7) + 0.3 * c(x * 0.05 - z * 0.043)) / 1.9;
 }
 
-function buildScenery(track, group) {
+function buildScenery(track, group, lite = false) {
   const theme = track.def.theme;
   const dist = distanceField(track);
   const R = track.radius;
@@ -402,8 +402,8 @@ function buildScenery(track, group) {
   group.add(ground);
 
   const rnd = (() => { let a = 1234567; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
-  if (track.def.buildScenery) track.def.buildScenery(track, group, { dist, rnd, nearPit, BoxBatch, VoxelGrid, SURF, buildMountains: theme.mountains !== false });
-  else if (track.def.style === 'street') buildTown(track, group, dist, rnd);
+  if (track.def.buildScenery) track.def.buildScenery(track, group, { dist, rnd, nearPit, BoxBatch, VoxelGrid, SURF, lite, buildMountains: theme.mountains !== false });
+  else if (track.def.style === 'street') buildTown(track, group, dist, rnd, lite);
   else {
   if (theme.sea) {
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(150, 5000), new THREE.MeshStandardMaterial({ color: 0xe6d29a, roughness: 1 }));
@@ -450,7 +450,7 @@ function buildScenery(track, group) {
   const treeGeo = treeGeometry();
   const spots = [];
   let tries = 0;
-  while (spots.length < 650 && tries < 20000) {
+  while (spots.length < (lite ? 300 : 650) && tries < 20000) {
     tries++;
     const x = cx + (rnd() * 2 - 1) * (R + 260), z = cz + (rnd() * 2 - 1) * (R + 260);
     if (x < seaEdge - 20) continue;
@@ -486,7 +486,7 @@ function buildScenery(track, group) {
 
   // Voxel clouds: flat stacked slabs high above the circuit
   const clouds = new BoxBatch();
-  for (let k = 0; k < 40; k++) {
+  for (let k = 0; k < (lite ? 20 : 40); k++) {
     const a = rnd() * Math.PI * 2, r = 300 + rnd() * 1500;
     const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, y = 260 + rnd() * 160;
     const w = 60 + rnd() * 90, l = 40 + rnd() * 70;
@@ -552,7 +552,8 @@ function buildMarshals(track, group) {
   return posts;
 }
 
-export function buildTrack(track) {
+export function buildTrack(track, opts = {}) {
+  const lite = !!opts.lite;   // lighter scenery for slower devices (graphics governor)
   const group = new THREE.Group();
   group.add(buildRibbon(track));
   if (track.def.style === 'oval') group.add(buildFence(track));
@@ -567,7 +568,7 @@ export function buildTrack(track) {
 
   const stands = buildStands(track);
   if (stands) group.add(stands.mesh);
-  buildScenery(track, group);
+  buildScenery(track, group, lite);
   // Bonus modules can add their own boundary visuals (physics barrier line is unchanged)
   if (track.def.buildBoundary) track.def.buildBoundary(track, group, { BoxBatch, VoxelGrid, SURF });
 
@@ -602,7 +603,7 @@ function yachtGeometry(c) {
   return g.toGeometry(0.5, [0, 0, 0], 0.02);
 }
 
-function buildTown(track, group, dist, rnd) {
+function buildTown(track, group, dist, rnd, lite = false) {
   const def = track.def, theme = def.theme;
   const edge = theme.harbour?.edge ?? -60;
   const gy = track.groundY;
@@ -667,9 +668,9 @@ function buildTown(track, group, dist, rnd) {
     const c = pastel[Math.floor(rnd() * pastel.length)];
     town.at(jx, base, jz, w, h, l, 0, c);
     // balcony bands on the upper floors
-    for (let f = 1; f < floors; f += 1) town.at(jx, base + hill + f * fh, jz, w + 0.6, 0.25, l + 0.6, 0, 0xf6f2ea);
+    for (let f = 1; f < floors; f += lite ? 2 : 1) town.at(jx, base + hill + f * fh, jz, w + 0.6, 0.25, l + 0.6, 0, 0xf6f2ea);
     // dark window band (one per two floors)
-    for (let f = 0; f < floors; f += 2) town.at(jx, base + hill + f * fh + 1.0, jz, w + 0.12, 1.1, l + 0.12, 0, 0x3b4350);
+    if (!lite) for (let f = 0; f < floors; f += 2) town.at(jx, base + hill + f * fh + 1.0, jz, w + 0.12, 1.1, l + 0.12, 0, 0x3b4350);
     town.at(jx, base + h, jz, w - 1, 1.2, l - 1, 0, roofs[Math.floor(rnd() * roofs.length)]);
   }
   // The rock behind the square
