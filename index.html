@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0c0d10" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>Voxel GP — Garage</title>
+  <title>Voxel GP</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,500;0,700;0,800;1,800&family=JetBrains+Mono:wght@500;700&display=swap" />
   <link rel="stylesheet" href="css/style.css" />
@@ -20,7 +20,7 @@
     <div id="hud">
       <div class="topbar">
         <div class="chip crumb"><span>PADDOCK</span><b>GARAGE</b></div>
-        <div class="chip build">BUILD 0.1 · PHASE 1</div>
+        <div class="chip build">BUILD 0.2 · PHASE 2</div>
       </div>
 
       <div class="teamcard">
@@ -40,7 +40,40 @@
         <button class="cam" id="cam"><span class="ico">◎</span><span id="camName">HERO</span></button>
       </div>
 
+      <div class="launch">
+        <div class="trackpick" id="trackPick"></div>
+        <button class="drive" id="driveBtn"><span>DRIVE</span><i>TEST LAP ›</i></button>
+      </div>
+
       <div class="hint" id="hint">DRAG TO ORBIT · ‹ › SWITCH TEAM</div>
+    </div>
+
+    <div id="dhud" class="hidden">
+      <div class="laps">
+        <div class="lapno"><b id="lapNo">LAP –</b><span id="trackName">TRACK</span></div>
+        <div class="laptime" id="lapTime">0:00.000</div>
+        <div class="lapsub"><span>LAST <b id="lapLast">–</b></span><span>BEST <b id="lapBest">–</b></span></div>
+      </div>
+      <button class="pause" id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
+      <div class="bankchip" id="bankChip">BANK 0°</div>
+      <div class="lights" id="lightsMsg"></div>
+      <div class="speedo"><b id="spd">0</b><span>KM/H</span></div>
+      <div class="ctl steer">
+        <button data-ctl="left" aria-label="Steer left">◀</button>
+        <button data-ctl="right" aria-label="Steer right">▶</button>
+      </div>
+      <div class="ctl pedals">
+        <button data-ctl="brake" class="brk" aria-label="Brake">BRK</button>
+        <button data-ctl="throttle" class="gas" aria-label="Throttle">GAS</button>
+      </div>
+      <div class="pausemenu hidden" id="pauseMenu">
+        <div class="pm-title">PAUSED</div>
+        <button id="pmResume">RESUME</button>
+        <button id="pmRestart">RESTART</button>
+        <button id="pmRecover">RESET CAR TO TRACK</button>
+        <button id="pmTrack">SWITCH TRACK</button>
+        <button id="pmGarage">BACK TO GARAGE</button>
+      </div>
     </div>
   </div>
   <script type="module" src="src/main.js"></script>

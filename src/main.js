@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { Viewport } from './core/viewport.js';
 import { GarageScene } from './scenes/garage.js';
+import { DriveScene } from './scenes/drive.js';
 import { TEAMS } from './cars/teams.js';
+import { TRACKS } from './tracks/defs.js';
+import { Input } from './ui/input.js';
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('view');
@@ -12,16 +15,21 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
+const $ = (id) => document.getElementById(id);
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+
 const garage = new GarageScene(renderer, TEAMS);
+let drive = null;
+let mode = 'garage';
+let trackIndex = 0;
 
 const viewport = new Viewport(stage, renderer, (vp) => {
   const { w, h } = vp.size;
   garage.setOrientation(vp.orientation, w, h);
+  drive?.setOrientation(vp.orientation, w, h);
 });
 
-// ---- HUD ----
-const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-const $ = (id) => document.getElementById(id);
+// ---------------- Garage HUD ----------------
 const chips = $('chips');
 TEAMS.forEach((t, i) => {
   const b = document.createElement('button');
@@ -46,18 +54,35 @@ function showTeam(team) {
 }
 showTeam(TEAMS[0]);
 
+const pick = $('trackPick');
+TRACKS.forEach((t, i) => {
+  const b = document.createElement('button');
+  b.innerHTML = `${t.name.toUpperCase()}<small>${t.subtitle.toUpperCase()}</small>`;
+  b.onclick = () => { trackIndex = i; syncPick(); };
+  pick.appendChild(b);
+});
+const syncPick = () => [...pick.children].forEach((c, i) => c.classList.toggle('on', i === trackIndex));
+syncPick();
+
 $('prev').onclick = () => showTeam(garage.next(-1));
 $('next').onclick = () => showTeam(garage.next(1));
 $('cam').onclick = () => { $('camName').textContent = garage.cyclePreset(); };
+$('driveBtn').onclick = () => startDrive();
+
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowLeft') showTeam(garage.next(-1));
-  if (e.key === 'ArrowRight') showTeam(garage.next(1));
-  if (e.key === 'c' || e.key === 'C') $('camName').textContent = garage.cyclePreset();
+  if (mode === 'garage') {
+    if (e.key === 'ArrowLeft') showTeam(garage.next(-1));
+    if (e.key === 'ArrowRight') showTeam(garage.next(1));
+    if (e.key === 'c' || e.key === 'C') $('camName').textContent = garage.cyclePreset();
+    if (e.key === 'Enter') startDrive();
+  } else {
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') togglePause();
+    if (e.key === 'r' || e.key === 'R') drive.physics.recover();
+  }
 });
 
-// Drag to orbit (pointer events cover mouse + touch)
 let dragging = null;
-canvas.addEventListener('pointerdown', (e) => { dragging = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', (e) => { if (mode !== 'garage') return; dragging = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', (e) => {
   if (!dragging) return;
   const s = viewport.scale;
@@ -69,13 +94,96 @@ const end = () => { dragging = null; };
 canvas.addEventListener('pointerup', end);
 canvas.addEventListener('pointercancel', end);
 
-// ---- Loop ----
+// ---------------- Drive ----------------
+const input = new Input($('dhud'));
+const fmt = (t) => {
+  if (t === null || t === undefined) return '–';
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return `${m}:${s.toFixed(3).padStart(6, '0')}`;
+};
+
+function ensureDrive() {
+  if (drive) return drive;
+  drive = new DriveScene(renderer);
+  const { w, h } = viewport.size;
+  drive.setOrientation(viewport.orientation, w, h);
+  drive.on('lights', (n) => {
+    const el = $('lightsMsg');
+    if (n === 'go') {
+      el.className = 'lights'; el.textContent = 'GO!';
+      setTimeout(() => { if (el.textContent === 'GO!') el.textContent = ''; }, 1200);
+    } else { el.className = 'lights dots'; el.textContent = '●'.repeat(n) + '○'.repeat(5 - n); }
+  });
+  drive.on('lap', (L) => {
+    $('lapNo').textContent = `LAP ${L.n}`;
+    $('lapLast').textContent = fmt(L.last);
+    $('lapBest').textContent = fmt(L.best);
+  });
+  return drive;
+}
+
+function startDrive() {
+  ensureDrive();
+  const def = TRACKS[trackIndex];
+  drive.load(def, TEAMS[garage.index]);
+  $('trackName').textContent = def.name.toUpperCase();
+  $('lapNo').textContent = 'LAP –';
+  $('lapLast').textContent = '–'; $('lapBest').textContent = '–';
+  mode = 'drive';
+  $('hud').classList.add('hidden');
+  $('dhud').classList.remove('hidden');
+  setPaused(false);
+}
+
+function setPaused(p) {
+  if (!drive) return;
+  drive.paused = p;
+  $('pauseMenu').classList.toggle('hidden', !p);
+}
+const togglePause = () => setPaused(!drive.paused);
+$('pauseBtn').onclick = togglePause;
+$('pmResume').onclick = () => setPaused(false);
+$('pmRestart').onclick = () => { drive.restart(); $('lapNo').textContent = 'LAP –'; setPaused(false); };
+$('pmRecover').onclick = () => { drive.physics.recover(); setPaused(false); };
+$('pmTrack').onclick = () => { trackIndex = (trackIndex + 1) % TRACKS.length; syncPick(); startDrive(); };
+$('pmGarage').onclick = () => {
+  setPaused(false);
+  mode = 'garage';
+  $('dhud').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+};
+
+function updateDriveHud() {
+  const p = drive.physics, L = drive.lap;
+  $('spd').textContent = Math.round(Math.abs(p.speed) * 3.6);
+  $('lapTime').textContent = L.started ? fmt(drive.time - L.start) : '0:00.000';
+  const bank = Math.abs(drive.track.BANK[p.i]) * 180 / Math.PI;
+  const chip = $('bankChip');
+  chip.textContent = `BANK ${bank.toFixed(0)}°`;
+  chip.style.opacity = bank > 3 ? 1 : 0;
+}
+
+// ---------------- Loop ----------------
 const clock = new THREE.Clock();
+let hudTick = 0;
 function frame() {
   const dt = Math.min(0.05, clock.getDelta());
-  garage.update(dt);
-  garage.render();
+  if (mode === 'garage') {
+    garage.update(dt);
+    garage.render();
+  } else {
+    drive.update(dt, input.read());
+    hudTick += dt;
+    if (hudTick > 0.05) { hudTick = 0; updateDriveHud(); }
+    drive.render();
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__garage = garage; // debug hook
+
+// Debug / test hooks
+window.__garage = garage;
+window.__app = {
+  startDrive: (track = 0, team = 0) => { trackIndex = track; garage.setTeam(team, true); showTeam(TEAMS[team]); syncPick(); startDrive(); return drive; },
+  get drive() { return drive; },
+};

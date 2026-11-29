@@ -7,3 +7,6 @@
 - Teams and drivers are fictional. Tracks are original and unnamed after real circuits.
 - HUD during races: controls, pause, and transparent overlays (minimap, timing tower, car status) only.
 - Phase plan lives in the claude.ai project doc `claude/f1-plan-v1.md`.
+- Tracks: `src/tracks/defs.js` (control points), `Track.js` (lookup table, surface rules), `buildTrack.js` (visuals). Physics and visuals must both read `Track.surfaceY` / `surfaceType` so they never disagree.
+- Bank is given as a magnitude per control point; direction comes from the corner so the outside is always higher.
+- Test hooks: `window.__app.startDrive(track, team)` and `drive.autopilot = true` run scripted laps for verification.
