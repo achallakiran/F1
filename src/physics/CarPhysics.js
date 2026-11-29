@@ -142,9 +142,9 @@ export class CarPhysics {
 
     // Kerbs at speed unsettle the car
     this.kerbHit = Math.max(0, this.kerbHit - dt * 3);
-    if (this.surface === SURF.KERB && vF > 40) {
+    if (this.surface === SURF.KERB && vF > 55) {
       this.kerbHit = Math.min(1, this.kerbHit + dt * 6);
-      yawRate += (Math.random() - 0.5) * 0.08 * (1 - A.stab * 0.5);
+      yawRate += (Math.random() - 0.5) * 0.04 * (1 - A.stab * 0.5);
     }
 
     // Puncture / uneven wing damage pulls the car to one side
@@ -187,8 +187,10 @@ export class CarPhysics {
       this.x -= rX * (d - lim); this.z -= rZ * (d - lim);
       const vn = this.vx * rX + this.vz * rZ;
       if (Math.sign(vn) === Math.sign(d)) {
-        this.vx -= rX * vn * 1.3; this.vz -= rZ * vn * 1.3;
-        const loss = Math.min(0.6, Math.abs(vn) / 30);
+        // Slide along the wall: cancel the inward speed (tiny rebound) and lose
+        // speed by how square the hit was, so a glancing touch costs little.
+        this.vx -= rX * vn * 1.08; this.vz -= rZ * vn * 1.08;
+        const loss = Math.min(0.5, Math.abs(vn) / 30);
         this.vx *= 1 - loss; this.vz *= 1 - loss;
         this.hitWall = Math.max(this.hitWall, Math.min(1, Math.abs(vn) / 10 + 0.2));
         this.wallSide = Math.sign(d);

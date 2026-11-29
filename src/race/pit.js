@@ -7,7 +7,7 @@ import { VoxelGrid, voxelMaterial } from '../voxel/VoxelGrid.js';
 import { SURF } from '../tracks/Track.js';
 import { TEAMS } from '../cars/teams.js';
 
-export const PIT_LIMIT = 27.8; // m/s = 100 km/h
+export const PIT_LIMIT = 33.3; // m/s = 120 km/h
 const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 // Signed distance (m) from the start line for a sample index
@@ -18,9 +18,9 @@ export function lineDistance(track, i) {
 
 export function stopTime(choice, rnd = Math.random) {
   let t = 2.2 + rnd() * 0.7;
-  if (choice.fw) t += 4.2;
-  if (choice.rw) t += 5.5;
-  if (choice.fuel) t += 1.8;
+  if (choice.fw || choice.rw) t += 2.5;   // nose / wing swap, done alongside the tyres
+  if (choice.fw && choice.rw) t += 1.0;
+  if (choice.fuel) t += 1.0;
   return t;
 }
 
@@ -33,10 +33,11 @@ export class PitRun {
     const p = car.physics;
     this.r = lineDistance(t, p.i);
     this.r0 = this.r;
+    this.boxGap = 12;
     this.d0 = p.d;
     this.v = Math.max(0, p.speed);
     const teamIdx = TEAMS.findIndex((x) => x.id === car.team.id);
-    this.boxR = P.from + 6 + 14 * teamIdx;
+    this.boxR = P.from + 6 + 14 * teamIdx;  // matches the garages built every 14 m
     this.phase = 'in';
     this.stopLeft = 0;
     this.locked = false;
@@ -83,14 +84,14 @@ export class PitRun {
     if (this.phase === 'in') {
       // Never speed up on the entry road: hold speed while leaving the track,
       // then brake so the car is at the limit by the pit-lane line
-      const brakeCurve = Math.max(PIT_LIMIT, Math.sqrt(PIT_LIMIT ** 2 + 2 * 22 * Math.max(0, from - 5 - this.r)));
+      const brakeCurve = Math.max(PIT_LIMIT, Math.sqrt(PIT_LIMIT ** 2 + 2 * 10 * Math.max(0, from - 5 - this.r)));
       // ...and so it can stop in its box even when the box is right at the lane start
-      const boxCurve = Math.sqrt(2 * 7 * Math.max(0, b - this.r)) + 0.4;
+      const boxCurve = Math.sqrt(2 * 9 * Math.max(0, b - this.r)) + 0.4;
       vt = Math.min(this.v, brakeCurve, boxCurve);
-      if (this.r >= from - 5) this.phase = 'lane';
+      if (this.r >= from - 5) { this.phase = 'lane'; if (this.car.isPlayer) this.race.emit('pitstop', 'lane', this); }
     }
     if (this.phase === 'lane') {
-      vt = Math.min(PIT_LIMIT, Math.sqrt(2 * 7 * Math.max(0, b - this.r)) + 0.4);
+      vt = Math.min(PIT_LIMIT, Math.sqrt(2 * 9 * Math.max(0, b - this.r)) + 0.4);
       if (b - this.r < 0.3) {
         this.r = b; this.v = 0; this.phase = 'stop'; this.locked = true;
         this.stopLeft = this.total = stopTime(this.choice);
@@ -111,7 +112,7 @@ export class PitRun {
     }
     if (this.phase === 'merge') vt = Math.max(40, this.race.plan[this.idx(this.r + 40)] * 0.92);
 
-    const acc = this.phase === 'merge' ? 17 : 8, dec = this.phase === 'in' ? 26 : 12;
+    const acc = this.phase === 'merge' ? 17 : 13, dec = 12;
     if (this.v < vt) this.v = Math.min(vt, this.v + acc * dt);
     else this.v = Math.max(vt, this.v - dec * dt);
     if (this.phase !== 'stop') this.r += this.v * dt;

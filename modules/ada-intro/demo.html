@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADA Studios intro demo</title>
+<style>html,body{margin:0;height:100%;background:#111;color:#eee;font:16px system-ui;display:grid;place-items:center}</style></head>
+<body><div id="after" hidden>Intro finished. <button onclick="location.reload()">Play again</button></div>
+<script type="module">
+import { playAdaIntro } from './ada-intro.js';
+playAdaIntro({ onComplete: () => { document.getElementById('after').hidden = false; } });
+</script></body></html>

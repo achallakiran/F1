@@ -51,7 +51,7 @@ export class CarCondition {
   fit(compound) {
     this.compound = COMPOUND[compound] || COMPOUND.medium;
     this.wear = [0, 0, 0, 0];
-    this.temp = [45, 45, 45, 45];
+    this.temp = [80, 80, 80, 80];   // tyre blankets: warm from the start
     this.puncture = -1;
   }
 

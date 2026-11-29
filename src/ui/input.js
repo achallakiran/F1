@@ -25,13 +25,23 @@ export class Input {
     }
   }
 
+  // Steering builds up while a button is held (~0.3 s to full lock), so a
+  // quick tap is a small correction; release returns to centre quickly.
   read() {
-    if (!this.enabled) return { throttle: 0, brake: 0, steer: 0 };
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - (this.lastT || now)) / 1000));
+    this.lastT = now;
+    if (!this.enabled) { this.steer = 0; return { throttle: 0, brake: 0, steer: 0 }; }
     const on = (k) => this.keys.has(k) || this.touch[k] > 0;
-    return {
-      throttle: on('throttle') ? 1 : 0,
-      brake: on('brake') ? 1 : 0,
-      steer: (on('right') ? 1 : 0) - (on('left') ? 1 : 0),
-    };
+    const want = (on('right') ? 1 : 0) - (on('left') ? 1 : 0);
+    let s = this.steer || 0;
+    if (want === 0) s -= Math.sign(s) * Math.min(Math.abs(s), dt * 7);
+    else {
+      if (Math.sign(s) !== want) s = 0.18 * want;                 // instant small bite on a new press
+      s += want * dt / 0.3;
+      s = Math.max(-1, Math.min(1, s));
+    }
+    this.steer = s;
+    return { throttle: on('throttle') ? 1 : 0, brake: on('brake') ? 1 : 0, steer: s };
   }
 }

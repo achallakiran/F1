@@ -4,7 +4,16 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 6 (crowd, sound, weather, lighting)
+## Status: Phase 6.5 + Phase 7 start (build 0.7)
+
+- Game opens with the ADA Studios intro, then a title screen: your car cruising down the pit straight past a waving crowd. Menu: Quick Race, Garage & race setup, Settings.
+- The ADA Studios intro is a separate reusable module in `modules/ada-intro/` (see its README); other games can load it from this site.
+- Assists presets (Easy / Standard / Pro): braking assist, a painted racing line (red = brake), smoother touch steering. The AI picker is now called RIVALS.
+- Braking boards (300 / 200 / 100 m) before the big corners.
+- Friendlier edges: more grip on grass, wider kerbs, walls you slide along. Warm tyres from the start; the tow fades in braking zones; rivals give more room on lap 1.
+- Pit stops: never forced (puncture gives a flashing PIT icon; optional auto-pit setting), BOX THIS LAP ✕ to cancel, gentler takeover, limiter only in the lane, 120 km/h limit, shorter lane, quicker repairs. About 9.5 s lost per stop (was 12–13 s).
+
+## Phase 6 (crowd, sound, weather, lighting)
 - Crowd: ~3,000-4,000 instanced voxel fans; home stand in the player's colours with flags; stand/cheer/gasp/Mexican wave; flares at the start, confetti and flares at the finish; reactions to overtakes, battles and incidents near each stand.
 - Sound (Web Audio, generated): engine by rpm/throttle with shift cuts and pit limiter, Doppler pass-bys for the nearest cars, tyre squeal, kerb rumble, gravel, wind, rain, crowd murmur/cheers/gasps, start beeps, wheel guns, radio clicks. Sound on/off in pause.
 - Weather: Dry, Cloudy, Rain, Changing. Wet track (darker, glossy, puddles), rain streaks, spray behind rivals, rain lights; Intermediate and Wet tyres; AI and the strategist switch tyres when it rains or dries.

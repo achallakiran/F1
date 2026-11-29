@@ -24,8 +24,9 @@ function smooth(arr, win, wrap = true) {
 }
 
 export const SURF = { ROAD: 0, KERB: 1, GRASS: 2, GRAVEL: 3, TARMAC: 4, PIT: 5 };
-export const GRIP = [1.6, 1.3, 0.55, 0.5, 1.3, 1.4];
-export const DRAG = [0, 0.05, 0.55, 1.6, 0.04, 0.02]; // extra speed loss per second (fraction)
+// Run-off is forgiving: grass keeps ~75% of road grip, gravel slows but does not trap.
+export const GRIP = [1.6, 1.4, 1.2, 0.85, 1.4, 1.4];
+export const DRAG = [0, 0.03, 0.22, 0.85, 0.03, 0.02]; // extra speed loss per second (fraction)
 
 export class Track {
   constructor(def) {
@@ -126,7 +127,7 @@ export class Track {
       for (let i = 0; i < N; i++) {
         const outer = K[i] * s < 0; // left turn (+K) -> right side (+1) is outer
         const k = Math.abs(K[i]);
-        kw[i] = kerb[i] ? 1.6 : 0;
+        kw[i] = kerb[i] ? (outer ? 2.4 : 1.8) : 0; // wider, flatter kerbs on the outside
         if (oval) {
           // Counter-clockwise bowl: outer wall on the right, inside apron on the left
           type[i] = SURF.TARMAC; run[i] = s === 1 ? 1.4 : 12;

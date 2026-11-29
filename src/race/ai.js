@@ -53,7 +53,7 @@ export class AIDriver {
       if (ds > 0 && ds < range) {
         const myPath = lineOff + this.lane;
         // Never drive into the back of a car while still moving out to pass it
-        if (Math.abs(od - p.d) < 2.2 && ds < 18) vCap = Math.min(vCap, Math.max(0, o.physics.speed) + Math.max(0, ds - 7) * 0.5);
+        if (Math.abs(od - p.d) < 2.2 && ds < (R.raceTime < 35 ? 24 : 18)) vCap = Math.min(vCap, Math.max(0, o.physics.speed) + Math.max(0, ds - 7) * 0.5);
         const width = o.pit ? 4.5 : 2.5;             // merging cars may still move across
         if (Math.abs(od - myPath) < width) {
           const left = od - (-hw + 1.2), right = (hw - 1.2) - od;
@@ -67,7 +67,8 @@ export class AIDriver {
         }
       } else if (ds > -7 && ds <= 0 && Math.abs(od - p.d) < 2.8) {
         // alongside: keep space
-        laneTarget += Math.sign(p.d - od || 1) * (2.8 - Math.abs(od - p.d));
+        const room = R.raceTime < 35 ? 3.4 : 2.8;      // opening lap: give more space
+        laneTarget += Math.sign(p.d - od || 1) * Math.max(0, room - Math.abs(od - p.d));
       }
     }
     // Just rejoined from the pits: hold the track edge for a few seconds
@@ -103,6 +104,8 @@ export class AIDriver {
       }
     } else if (vFar > v * 0.95) this.cornerArmed = true;
     if (this.mistakeT > 0) { this.mistakeT -= dt; pace *= 1.1; }
+    // Opening lap: brake a little earlier into the first corners (no divebombs)
+    if (R.raceTime < 35) { pace *= 0.96; this.mistakeT = 0; }
 
     let vt = Math.min(vNow * pace, vCap);
     // Do not chase the plan while sliding or off the road

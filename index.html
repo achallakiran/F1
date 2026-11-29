@@ -56,6 +56,7 @@
         <path d="M6 16 H42 L38 34 H30 L26 28 H22 L18 34 H10 Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="miter"/>
         <rect x="19" y="18" width="10" height="6" fill="currentColor"/>
       </symbol>
+      <symbol id="i-home" viewBox="0 0 48 48"><path d="M6 24 L24 8 L42 24 M12 20 V40 H20 V29 H28 V40 H36 V20" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/></symbol>
       <symbol id="i-prev" viewBox="0 0 48 48"><path d="M30 6 L12 24 L30 42" fill="none" stroke="currentColor" stroke-width="6"/></symbol>
       <symbol id="i-next" viewBox="0 0 48 48"><path d="M18 6 L36 24 L18 42" fill="none" stroke="currentColor" stroke-width="6"/></symbol>
       <symbol id="i-retire" viewBox="0 0 48 48"><path d="M10 10 L38 38 M38 10 L10 38" stroke="currentColor" stroke-width="6"/></symbol>
@@ -93,10 +94,31 @@
   <div id="stage">
     <canvas id="view"></canvas>
 
-    <div id="hud">
+    <div id="title" class="hidden">
+      <div class="title-plate">
+        <div class="eyebrow"><span class="check"></span> ADA STUDIOS · GRAND PRIX SERIES</div>
+        <h1>VOXEL <span>GP</span></h1>
+      </div>
+      <nav class="pit-board" aria-label="Main menu">
+        <button id="tRace" class="pit-button"><span>01</span> Quick Race <small id="tRaceInfo"></small></button>
+        <button id="tGarage" class="pit-button"><span>02</span> Garage <small>&amp; race setup</small></button>
+        <button id="tSettings" class="pit-button"><span>03</span> Settings</button>
+      </nav>
+      <div class="t-points"><b id="tPoints">0</b> PTS</div>
+      <div class="t-build">BUILD 0.7</div>
+      <div class="t-settings hidden" id="tSetPanel">
+        <div class="eyebrow">SETTINGS</div>
+        <button id="sSound" class="pit-button">Sound <small id="sSoundV"></small></button>
+        <button id="sGfx" class="pit-button">Graphics <small id="sGfxV"></small></button>
+        <button id="sAssist" class="pit-button">Assists <small id="sAssistV"></small></button>
+        <button id="sAutoPit" class="pit-button">Auto pit on puncture <small id="sAutoPitV"></small></button>
+        <button id="sClose" class="pit-button close"><span>✕</span> Close</button>
+      </div>
+    </div>
+    <div id="hud" class="hidden">
       <div class="topbar">
-        <div class="chip crumb"><span>PADDOCK</span><b>GARAGE</b></div>
-        <div class="chip build">BUILD 0.6 · PHASE 6</div>
+        <button class="chip crumb homebtn" id="homeBtn" aria-label="Title screen"><svg><use href="#i-home"/></svg><span>MENU</span><b>GARAGE</b></button>
+        <div class="chip build">BUILD 0.7 · PHASE 7</div>
       </div>
 
       <div class="teamcard">
@@ -119,7 +141,8 @@
       <div class="launch">
         <div class="racepick">
           <div class="seg" id="lapPick"><label>LAPS</label></div>
-          <div class="seg" id="diffPick"><label>AI</label></div>
+          <div class="seg" id="diffPick"><label>RIVALS</label></div>
+          <div class="seg" id="assistPick"><label>ASSISTS</label></div>
           <div class="seg" id="tyrePick"><label>TYRE</label></div>
           <div class="seg" id="weatherPick"><label>SKY</label></div>
           <div class="seg" id="timePick"><label>TIME</label></div>
@@ -168,6 +191,7 @@
         </div>
       </div>
       <button class="hudbtn pitbtn" id="pitBtn" aria-label="Box this lap"><svg><use href="#i-pit"/></svg></button>
+      <button class="boxchip" id="boxChip" aria-label="Cancel pit stop">BOX THIS LAP <b>✕</b></button>
       <div class="pitboard hidden" id="pitBoard">
         <div class="pb-title"><svg><use href="#i-pit"/></svg><span id="pbTitle">PIT STOP</span></div>
         <div class="pb-row" id="pbTyres"></div>
@@ -196,7 +220,8 @@
         <button id="pmResume"><svg><use href="#i-play"/></svg>RESUME</button>
         <button id="pmRestart"><svg><use href="#i-restart"/></svg>RESTART RACE</button>
         <button id="pmRecover"><svg><use href="#i-recover"/></svg>RESET CAR TO TRACK</button>
-        <button id="pmAssist"><svg><use href="#i-wheel"/></svg>STEERING ASSIST: <b id="assistName">MEDIUM</b></button>
+        <button id="pmAutoPit"><svg><use href="#i-pit"/></svg>AUTO PIT ON PUNCTURE: <b id="autoPitName">OFF</b></button>
+        <button id="pmAssist"><svg><use href="#i-wheel"/></svg>ASSISTS: <b id="assistName">STANDARD</b></button>
         <button id="pmSound"><svg><use href="#i-sound"/></svg>SOUND: <b id="soundName">ON</b></button>
         <button id="pmGfx"><svg><use href="#i-gfx"/></svg>GRAPHICS: <b id="gfxName">QUALITY</b></button>
         <button id="pmTrack"><svg><use href="#i-flag"/></svg>SWITCH TRACK</button>

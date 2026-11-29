@@ -10,3 +10,6 @@
 - Tracks: `src/tracks/defs.js` (control points), `Track.js` (lookup table, surface rules), `buildTrack.js` (visuals). Physics and visuals must both read `Track.surfaceY` / `surfaceType` so they never disagree.
 - Bank is given as a magnitude per control point; direction comes from the corner so the outside is always higher.
 - Test hooks: `window.__app.startDrive(track, team)` and `drive.autopilot = true` run scripted laps for verification.
+- Start flow: ADA Studios intro (`modules/ada-intro/`, reusable by other games, no game code inside it) → title screen (`src/scenes/title.js`) → garage → race. `?nointro` skips the intro; `__app.startRace` skips it too.
+- Player assists live in `src/race/assists.js` (presets Beginner / Standard / Pro: braking assist, line guide, steering). They must only read the racing line and speed plan, never change AI behaviour.
+- Pit timing is tested with `tooling/pitphases.mjs`; keep the time lost per stop around 9–10 s.

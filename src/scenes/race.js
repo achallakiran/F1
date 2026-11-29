@@ -14,6 +14,7 @@ import { CarCondition, COMPOUND } from '../race/condition.js';
 import { PitRun, PitCrew, lineDistance } from '../race/pit.js';
 import { Environment } from '../world/environment.js';
 import { Crowd } from '../world/crowd.js';
+import { PRESETS, assistInput, buildLineGuide, buildBrakingBoards } from '../race/assists.js';
 
 const tmpM = new THREE.Matrix4();
 const V = () => new THREE.Vector3();
@@ -73,10 +74,11 @@ export class RaceScene {
     this.paused = false;
     this.listeners = {};
     this.camIndex = Math.max(0, CAMERAS.findIndex((c) => c.id === store.get('vgp.cam', 'chase')));
-    this.assistId = store.get('vgp.assist', 'medium');
-    if (!ASSIST[this.assistId]) this.assistId = 'medium';
+    this.presetId = store.get('vgp.assists', 'standard');
+    if (!PRESETS[this.presetId]) this.presetId = 'standard';
     this.blendT = 0; this.tvSide = 1; this.emitAcc = 0;
     this.autopilot = false;
+    this.autoPitPuncture = store.get('vgp.autopit', 'off') === 'on';
     this.cars = [];
   }
 
@@ -91,12 +93,30 @@ export class RaceScene {
     this.tvAnchor = null;
     return this.cameraMode;
   }
+  get preset() { return PRESETS[this.presetId]; }
+  setPreset(id) {
+    if (!PRESETS[id]) return this.preset;
+    this.presetId = id;
+    store.set('vgp.assists', id);
+    if (this.player) this.player.physics.assist = ASSIST[this.preset.steer];
+    this.applyLineGuide();
+    return this.preset;
+  }
   cycleAssist() {
-    const ids = Object.keys(ASSIST);
-    this.assistId = ids[(ids.indexOf(this.assistId) + 1) % ids.length];
-    store.set('vgp.assist', this.assistId);
-    if (this.player) this.player.physics.assist = ASSIST[this.assistId];
-    return ASSIST[this.assistId];
+    const ids = Object.keys(PRESETS);
+    return this.setPreset(ids[(ids.indexOf(this.presetId) + 1) % ids.length]);
+  }
+  applyLineGuide() {
+    if (!this.track) return;
+    const mode = this.preset.line;
+    if (this.lineGuide && this.lineGuide.mode !== mode) {
+      this.scene.remove(this.lineGuide.mesh); this.lineGuide.mesh.geometry.dispose(); this.lineGuide = null;
+    }
+    if (mode !== 'off' && !this.lineGuide) {
+      const mesh = buildLineGuide(this.track, this.line, this.plan, mode === 'braking');
+      this.scene.add(mesh);
+      this.lineGuide = { mode, mesh };
+    }
   }
   get physics() { return this.player.physics; }
 
@@ -124,6 +144,9 @@ export class RaceScene {
     this.plan = computeSpeedPlan(this.track, this.line).v;
     this.flag = this.buildFlag();
     this.scene.add(this.flag);
+    if (this.lineGuide) { this.scene.remove(this.lineGuide.mesh); this.lineGuide.mesh.geometry.dispose(); this.lineGuide = null; }
+    this.built.group.add(buildBrakingBoards(this.track, this.plan));
+    this.applyLineGuide();
     this.opts = { time: opts.time || 'afternoon', weather: opts.weather || 'dry', quality: opts.quality || 'quality' };
     this.env = new Environment(this);
     this.marshals = this.built.marshals;
@@ -156,7 +179,7 @@ export class RaceScene {
     order.forEach((c, slot) => {
       c.slot = slot;
       c.physics.reset(slot);
-      c.physics.assist = c.isPlayer ? ASSIST[this.assistId] : ASSIST.high;
+      c.physics.assist = c.isPlayer ? ASSIST[this.preset.steer] : ASSIST.high;
       const st = c.team.stats;
       c.physics.perf = c.isPlayer
         ? { power: 0.97 + st.power * 0.006, grip: 0.98 + st.grip * 0.004 }
@@ -296,8 +319,8 @@ export class RaceScene {
       } else if (ev.type === 'puncture') {
         c.model.setPuncture(ev.wheel);
         this.incident(c, 'puncture');
-        this.radio(c, 'punct', 'Puncture! Box, box.');
-        if (c.isPlayer) c.boxReq = true;
+        this.radio(c, 'punct', this.autoPitPuncture ? 'Puncture! Box, box.' : 'Puncture! Tap PIT to box this lap.');
+        if (c.isPlayer && this.autoPitPuncture) c.boxReq = true;
       } else if (ev.type === 'fault') {
         const msg = { misfire: 'Engine misfire. Short shift and bring it home.', gearbox: 'Gearbox problem, it is stuck in gear.', hydraulics: 'Hydraulics pressure low, steering is heavy.' }[ev.fault];
         if (c.isPlayer) this.emit('radio', msg);
@@ -478,7 +501,7 @@ export class RaceScene {
         }
       } else {
         let inp;
-        if (c.isPlayer) inp = (this.autopilot || c.finished) ? this.autoInput(c) : input;
+        if (c.isPlayer) inp = (this.autopilot || c.finished) ? this.autoInput(c) : assistInput(this, c, input, this.preset.brake);
         else inp = c.ai.input(dt);
         c.physics.update(h, inp);
         c.physics.update(h, inp);
@@ -526,7 +549,9 @@ export class RaceScene {
         if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
         if (ds < 4 || ds > 32 || Math.abs(o.physics.d - c.physics.d) > 2.6) continue;
         const straight = Math.abs(t.K[c.physics.i]) < 1 / 450;
-        if (straight) tow = Math.max(tow, 1 - ds / 32);
+        // The tow fades once the braking zone starts, so it cannot carry a car into the corner
+        const braking = this.plan[t.idx(c.physics.i + 90)] < c.physics.speed * 0.85;
+        if (straight && !braking) tow = Math.max(tow, 1 - ds / 32);
         else if (ds < 18) dirty = Math.max(dirty, 1 - ds / 18);
       }
       c.physics.tow += (tow - c.physics.tow) * Math.min(1, dt * 3);

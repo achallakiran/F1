@@ -337,3 +337,56 @@ svg { width: 1em; height: 1em; display: block; }
 .seg button.disabled { opacity: .3; pointer-events: none; }
 .pausemenu button { height: 50px; }
 .portrait .racepick { max-width: 700px; }
+
+/* Braking assist is working: brake pedal glows amber */
+[data-ctl="brake"].assist{box-shadow:0 0 0 3px #ffb23a, 0 0 22px #ffb23aaa;}
+.pitbtn.advise { box-shadow: 0 0 0 3px #ff4a3a; animation: blink 1s steps(2) infinite; }
+.boxchip { position: absolute; right: 92px; bottom: 200px; height: 34px; padding: 0 12px; font: 800 13px/34px system-ui, sans-serif;
+  letter-spacing: .08em; color: #111; background: var(--accent); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  opacity: 0; pointer-events: none; transition: opacity .2s; }
+.boxchip b { margin-left: 6px; }
+.boxchip.show { opacity: 1; pointer-events: auto; }
+.portrait .boxchip { bottom: 240px; }
+
+/* ---------------- Title screen (Voxel Bikes style) ---------------- */
+#title { position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  background: linear-gradient(90deg, #30171ed0 0%, #30171e60 34%, transparent 58%); }
+#title > * { pointer-events: auto; }
+#title .title-plate { position: absolute; left: 32px; top: 26px; padding: 14px 44px 18px 18px; background: #fff1e2; border-left: 9px solid #d02436; }
+#title .eyebrow { font: 800 13px/1 ui-monospace, Menlo, monospace; letter-spacing: .21em; color: #812434; display: flex; align-items: center; gap: 10px; }
+#title .check { width: 26px; height: 16px; background:
+  conic-gradient(#b31e30 25%, transparent 0 50%, #b31e30 0 75%, transparent 0) 0 0 / 8px 8px; }
+#title h1 { margin: 10px 0 0; font: italic 1000 96px/1.02 'Arial Black', Impact, system-ui, sans-serif; color: #b71d2d; letter-spacing: .005em; white-space: nowrap; }
+#title h1 span { color: #321b21; }
+#title .pit-board { position: absolute; left: 32px; top: 290px; width: 450px; display: grid; background: #361a20e8; border: 1px solid #f5ddd281; border-left: 6px solid #e03043; }
+.pit-button { display: flex; align-items: center; gap: .75em; text-align: left; white-space: nowrap; color: #fff4e6; font: 850 24px/1.1 system-ui, sans-serif;
+  border-bottom: 1px solid #fff4e637; padding: 12px 16px; min-height: 54px; background: transparent; }
+.pit-button:last-child { border-bottom: 0; }
+#title .pit-board .pit-button:first-child { background: #aa2334; }
+.pit-button span { font: 800 .6em ui-monospace, monospace; color: #f9bfba; }
+.pit-button small { margin-left: auto; font: 800 12px ui-monospace, monospace; color: #ffcf8d; letter-spacing: .06em; text-transform: uppercase; }
+.pit-button:hover, .pit-button:focus-visible { background: #fff4e6 !important; color: #9f1a29; outline: none; }
+.pit-button:hover span, .pit-button:focus-visible span { color: #9f1a29; }
+#title .t-points { position: absolute; left: 32px; bottom: 28px; font: 800 16px ui-monospace, monospace; letter-spacing: .14em; color: #fff4e6;
+  background: #361a20cc; padding: 10px 14px; border-left: 6px solid #f2c014; }
+#title .t-points b { font-size: 24px; color: #ffcf8d; }
+#title .t-build { position: absolute; right: 18px; bottom: 14px; font: 700 11px ui-monospace, monospace; letter-spacing: .2em; color: #fff4e6aa; }
+#title .t-settings { position: absolute; left: 400px; top: 300px; width: 420px; display: grid; background: #361a20f2; border: 1px solid #f5ddd281; border-left: 6px solid #f2c014; }
+#title .t-settings .eyebrow { color: #f9bfba; padding: 14px 16px 6px; }
+#title .t-settings .pit-button { font-size: 20px; min-height: 50px; }
+#title .t-settings.hidden { display: none; }
+.portrait #title { background: linear-gradient(0deg, #30171ee0 0%, #30171e70 40%, transparent 62%); }
+.portrait #title .title-plate { left: 50%; transform: translateX(-50%); top: 90px; }
+.portrait #title h1 { font-size: 92px; }
+.portrait #title .pit-board { left: 50%; transform: translateX(-50%); top: auto; bottom: 170px; width: 520px; }
+.portrait #title .pit-button { font-size: 30px; min-height: 76px; }
+.portrait #title .t-points { left: 50%; transform: translateX(-50%); bottom: 80px; }
+.portrait #title .t-settings { left: 50%; transform: translateX(-50%); top: 330px; width: 560px; }
+
+.homebtn { border: 0; cursor: pointer; pointer-events: auto; color: inherit; font: inherit; display: flex; align-items: center; gap: 8px; }
+.homebtn svg { width: 20px; height: 20px; color: var(--accent); }
+/* six race options: keep them in a compact block clear of the team arrows */
+.racepick { max-width: 560px; gap: 6px; }
+.seg { padding: 0 6px; }
+.seg label { font-size: 11px; letter-spacing: .14em; }
+.seg button { font-size: 15px; }
