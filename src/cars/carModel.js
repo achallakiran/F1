@@ -240,11 +240,22 @@ export function buildCar(team, opts = {}) {
   root.add(chassis);
 
   const body = buildBody(team, paint).toMesh(mat, S, ORIGIN);
-  const frontWing = buildFrontWing(team).toMesh(mat, S, ORIGIN);
+  // Front wing in two halves so either side can break off independently
+  const fwGrid = buildFrontWing(team);
+  const halves = [new VoxelGrid(), new VoxelGrid()];          // [left, right]
+  for (const [k, c] of fwGrid.map) { const [x, y, z] = k.split(',').map(Number); halves[z > 0 ? 1 : 0].set(x, y, z, c); }
+  // chassis +z is the car's right side (car faces -Z after the chassis turn)
+  const frontWing = new THREE.Group();
+  const wingHalves = halves.map((g) => g.toMesh(mat, S, ORIGIN));
+  frontWing.add(...wingHalves);
   const rearWing = buildRearWing(team).toMesh(mat, S, ORIGIN);
-  chassis.add(body, frontWing, rearWing);
+  const rearPivot = new THREE.Group();
+  rearPivot.position.set((4 - ORIGIN[0]) * S, 9 * S, 0);
+  rearWing.position.set(-(4 - ORIGIN[0]) * S, -9 * S, 0);
+  rearPivot.add(rearWing);
+  chassis.add(body, frontWing, rearPivot);
 
-  const wheels = [], steer = [];
+  const wheels = [], steer = [], wheelMeshes = [], pivots = [];
   // Brake glow: a disc on the outer face behind the hub, faded in with heat
   const glows = [];
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
@@ -256,6 +267,8 @@ export function buildCar(team, opts = {}) {
     const spin = new THREE.Group();
     spin.add(wheel);
     pivot.add(spin);
+    wheelMeshes.push({ mesh: wheel, width });
+    pivots.push(pivot);
     const glow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.012), glowMat);
     glow.position.z = side * (width * WS + 0.008);
     glow.visible = false;
@@ -279,9 +292,36 @@ export function buildCar(team, opts = {}) {
   let voxels = 0;
   chassis.traverse((o) => { if (o.isMesh && o.geometry.index) voxels += o.geometry.index.count / 6; });
 
+  // Model wheel order is FR, FL, RR, RL; the condition model uses FL, FR, RL, RR
+  const MAP = [1, 0, 3, 2];
+  const baseY = AXLE_Y * S;
+  const geoCache = new Map();
+  const wheelGeo = (width, comp) => {
+    const key = width + ':' + comp;
+    if (!geoCache.has(key)) geoCache.set(key, buildWheel(width, comp).toGeometry(WS, [0, 0, 0]));
+    return geoCache.get(key);
+  };
+
   return {
     root, chassis, body, frontWing, rearWing, wheels, steer, rainLight, team,
     faces: voxels,
+    // side: 0 = left, 1 = right. Returns the world position of the lost part.
+    breakWing(side) {
+      const m = wingHalves[side];
+      if (!m.visible) return null;
+      m.visible = false;
+      const p = new THREE.Vector3((52 - ORIGIN[0]) * S, 0.2, (side === 0 ? -0.6 : 0.6)).applyMatrix4(chassis.matrixWorld);
+      return p;
+    },
+    damageRearWing(v) { rearPivot.rotation.z = -Math.min(1, v) * 0.45; rearPivot.position.y = 9 * S - Math.min(1, v) * 0.08; },
+    repair() { wingHalves.forEach((m) => { m.visible = true; }); rearPivot.rotation.z = 0; rearPivot.position.y = 9 * S; },
+    setCompound(id) {
+      const comp = COMPOUNDS[id] ?? COMPOUNDS.medium;
+      wheelMeshes.forEach((w) => { w.mesh.geometry = wheelGeo(w.width, comp); });
+    },
+    setWheelsVisible(on) { wheelMeshes.forEach((w) => { w.mesh.visible = on; }); },
+    setPuncture(w) { pivots.forEach((p, k) => { p.position.y = MAP.indexOf(k) === w ? baseY - 0.07 : baseY; }); },
+    lift(h) { chassis.position.y = h; },
     // Spin wheels by distance travelled (metres) and steer front wheels (radians).
     setBrakeGlow(v) {
       glowMat.opacity = Math.max(0, Math.min(0.85, v));

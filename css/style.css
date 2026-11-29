@@ -269,3 +269,57 @@ svg { width: 1em; height: 1em; display: block; }
 
 .camtoast { left: 50%; right: auto !important; transform: translateX(-50%); top: 26px !important; border-right: 0; border-bottom: 3px solid var(--accent); }
 .portrait .camtoast { top: 150px !important; }
+
+/* ---------- Phase 5: status panel, radio, pit ---------- */
+.status { position: absolute; left: 22px; bottom: 150px; display: flex; gap: 10px; align-items: flex-end;
+  background: rgba(8,10,14,.32); padding: 8px 12px 8px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+.stcar { width: 62px; height: 93px; }
+.stcar rect[id^="stT"] { fill: #f4f4f4; transition: fill .3s; }
+.stcar text { font: 800 22px 'Saira Condensed', sans-serif; fill: #fff; }
+.stcar .warnblink { animation: blink .5s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .2; } }
+.stbars { display: flex; flex-direction: column; gap: 8px; width: 120px; }
+.stb { display: flex; align-items: center; gap: 6px; }
+.stb svg { width: 18px; height: 18px; color: rgba(255,255,255,.8); flex: none; }
+.stb i { flex: 1; height: 7px; background: rgba(255,255,255,.15); transform: skewX(-20deg); }
+.stb b { display: block; height: 100%; width: 50%; background: #1fd15a; transition: width .3s, background .3s; }
+.stwarn { display: flex; gap: 6px; min-height: 22px; }
+.stwarn svg { width: 22px; height: 22px; color: #ffd21a; animation: blink .6s steps(2) infinite; }
+.stwarn svg.red { color: #ff3b3b; }
+.radio { position: absolute; left: 22px; bottom: 278px; max-width: 420px; font-size: 18px; font-weight: 700; letter-spacing: .06em;
+  padding: 6px 14px 6px 12px; background: rgba(8,10,14,.55); border-left: 4px solid var(--accent); opacity: 0; transition: opacity .5s; }
+.radio::before { content: 'RADIO  '; color: var(--accent); font-size: 13px; letter-spacing: .24em; }
+.radio.show { opacity: 1; transition: none; }
+.pitbtn { position: absolute; right: 22px; bottom: 186px; width: 62px; height: 62px; color: #fff; }
+.pitbtn svg { width: 34px; height: 34px; }
+.pitbtn.armed { background: var(--accent); color: #111; animation: blink .8s steps(2) infinite; }
+.pitbtn.inpit { background: #1fd15a; color: #111; animation: none; }
+.pitboard { position: absolute; right: 96px; bottom: 190px; display: flex; flex-direction: column; gap: 8px;
+  align-items: center; pointer-events: auto; background: rgba(8,10,14,.6); padding: 10px 16px 14px;
+  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+.pb-title { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; font-style: italic; letter-spacing: .1em; }
+.pb-title svg { width: 26px; height: 26px; color: var(--accent); }
+.pb-row { display: flex; gap: 10px; }
+.pb-row button { width: 84px; height: 70px; border: 0; background: rgba(255,255,255,.1); color: #fff; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px; font-family: inherit; outline: 2px solid transparent; outline-offset: -2px; }
+.pb-row button svg { width: 30px; height: 30px; }
+.pb-row button small { font-size: 12px; letter-spacing: .18em; font-weight: 700; opacity: .8; }
+.pb-row button.on { outline-color: #fff; background: rgba(255,255,255,.25); }
+.pb-row button.off { opacity: .35; }
+.pb-row .tyre b { font-size: 30px; font-weight: 800; line-height: 1; }
+.pb-row .tyre.s b { color: #ff3b3b; } .pb-row .tyre.m b { color: #ffd21a; } .pb-row .tyre.h b { color: #f4f4f4; }
+.trow .tc { font-size: 12px; font-weight: 800; margin-left: 4px; }
+.tc.s { color: #ff4040; } .tc.m { color: #ffd21a; } .tc.h { color: #f4f4f4; } .tc.pit { color: #1fd15a; }
+.portrait .status { bottom: 180px; }
+.portrait .radio { bottom: 310px; max-width: 520px; }
+.portrait .pitbtn { bottom: 226px; }
+.portrait .pitboard { right: auto; left: 50%; transform: translateX(-50%); bottom: 420px; }
+.rrow { grid-template-columns: 44px 6px 1fr 120px 100px 120px 50px; }
+.rrow .st { order: 6; font-size: 13px; letter-spacing: .1em; color: rgba(255,255,255,.75); text-align: right; }
+.rrow .pts { order: 7; }
+.res-table { width: 760px; }
+.portrait .res-table { width: 690px; }
+.portrait .rrow { grid-template-columns: 34px 6px 1fr 96px 84px 96px 40px; font-size: 15px; }
+.seg button.tyre-s.on { background: #ff3b3b; color: #fff; } .seg button.tyre-h.on { background: #f4f4f4; }
+.seg button.tyre-m.on { background: #ffd21a; }
+.racepick { flex-wrap: wrap; justify-content: flex-end; max-width: 620px; }

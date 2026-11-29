@@ -44,15 +44,16 @@ function buildRibbon(track) {
       const yE = track.surfaceY(i, s * hw);
       const kH = kw > 0 ? 0.12 : 0;
       const pit = type === SURF.PIT;
+      const open = pit && sd.open[i];
       const oval = track.def.style === 'oval';
-      const H = pit ? 1.0 : oval && s > 0 ? 1.3 : 1.1;
+      const H = open ? 0.12 : pit ? 1.0 : oval && s > 0 ? 1.3 : 1.1;
       const slopeW = pit ? 16 : 20;
       const yOut = pit ? yE - 0.08 : track.groundY;
       const block = Math.floor(i / STEP);
       const asph = (c) => { const v = hash(block, c * 7 + s); return v < 0.33 ? 0x3d4046 : v < 0.66 ? 0x404349 : 0x393c41; };
       const kerbC = kw > 0 ? ((block & 1) ? 0xd8262b : 0xf4f4f4) : 0x2b2d31;
       const sp = SPONSORS[Math.floor(block / 4 + (s > 0 ? 3 : 0)) % SPONSORS.length];
-      const face = type === SURF.GRAVEL ? ((block & 1) ? 0x1c1d20 : 0xd8262b)
+      const face = open ? 0xf4f4f4 : type === SURF.GRAVEL ? ((block & 1) ? 0x1c1d20 : 0xd8262b)
         : pit ? 0xcfd3d8 : oval && s > 0 ? ((block & 3) === 0 ? 0x1b3a8a : 0xe8eaee) : sp;
       const top = pit || (oval && s > 0) ? 0xb9bec4 : 0xf4f4f4;
       const slopeC = pit ? 0x45494f : track.def.theme.slope;
@@ -236,12 +237,16 @@ function buildStart(track, batch, glow) {
     batch.onTrack(track, track.idx(j - 1), p.d - 1.3, 0.2, 0.02, 1.4, 0xf4f4f4, 0.01);
     batch.onTrack(track, track.idx(j - 1), p.d + 1.3, 0.2, 0.02, 1.4, 0xf4f4f4, 0.01);
   }
-  // Gantry: two pillars and a beam
+  // Gantry: two pillars and a beam (the pit side pillar stands beyond the pit lane)
+  const spanR = track.right.open[0] ? track.right.barrier[0] + 17 : hw + 3;
+  const spanL = track.left.open[0] ? track.left.barrier[0] + 17 : hw + 3;
   const span = hw + 3;
   const rot = Math.atan2(f.tx, f.tz);
-  for (const s of [-1, 1]) batch.at(f.cx + f.rx * span * s, f.cy, f.cz + f.rz * span * s, 1, 8.5, 1, rot, 0x2b2e33);
-  batch.at(f.cx, f.cy + 7.2, f.cz, 0.8, 1.3, span * 2 + 1, rot + Math.PI / 2, 0x1b3a8a);
-  batch.at(f.cx - f.tx * 0.1, f.cy + 8.5, f.cz - f.tz * 0.1, 0.9, 0.4, span * 2 + 1, rot + Math.PI / 2, 0xf4f4f4);
+  batch.at(f.cx + f.rx * spanR, f.cy, f.cz + f.rz * spanR, 1, 8.5, 1, rot, 0x2b2e33);
+  batch.at(f.cx - f.rx * spanL, f.cy, f.cz - f.rz * spanL, 1, 8.5, 1, rot, 0x2b2e33);
+  const mid = (spanR - spanL) / 2, width = spanR + spanL + 1;
+  batch.at(f.cx + f.rx * mid, f.cy + 7.2, f.cz + f.rz * mid, 0.8, 1.3, width, rot + Math.PI / 2, 0x1b3a8a);
+  batch.at(f.cx + f.rx * mid - f.tx * 0.1, f.cy + 8.5, f.cz + f.rz * mid - f.tz * 0.1, 0.9, 0.4, width, rot + Math.PI / 2, 0xf4f4f4);
   // Five light pods, two lamps each; lamps are kept for the race start sequence
   const lamps = [];
   const lampMat = new THREE.MeshStandardMaterial({ color: 0x220404, emissive: 0xff1a1a, emissiveIntensity: 0 });
@@ -283,6 +288,24 @@ function buildGarages(track, batch) {
     batch.at(x, y + 5.4, z, 13.6, 1, 0.5, rot + Math.PI / 2, team.accent === 0x14161a ? 0xf4f4f4 : team.accent);
     [x, z] = c(B + 7);
     batch.at(x, y + 7, z, 13.8, 0.6, 14.4, rot + Math.PI / 2, 0x2b2e33); // roof
+  }
+  // Pit entry and exit: white lines marking the road off the track
+  for (const [a, b] of [[pit.entry, pit.from], [pit.to, pit.exit]]) {
+    for (let m = a; m <= b; m += 3) {
+      const i = track.idx(Math.round(m / track.spacing));
+      batch.onTrack(track, i, s * (track.HW[i] + 0.6), 0.25, 0.02, 1.8, 0xf4f4f4, 0.0, true);
+    }
+  }
+  // Speed-limit boards at both ends of the lane
+  for (const m of [pit.from - 4, pit.to + 4]) {
+    const i = track.idx(Math.round(m / track.spacing));
+    const f = track.frame(i);
+    const dd = s * (track.HW[i] + 2.2 + 0.5 + 15.5);
+    const y = track.surfaceY(i, s * track.HW[i]);
+    const rot = Math.atan2(f.tx, f.tz);
+    batch.at(f.cx + f.rx * dd, y, f.cz + f.rz * dd, 0.2, 2.6, 0.2, rot, 0x6a7078);
+    batch.at(f.cx + f.rx * dd, y + 2.4, f.cz + f.rz * dd, 0.25, 1.4, 1.4, rot, 0xd8262b);
+    batch.at(f.cx + f.rx * dd, y + 2.55, f.cz + f.rz * dd, 0.3, 1.1, 1.1, rot, 0xf4f4f4);
   }
   // Pit lane centre line
   for (let m = pit.from; m <= pit.to; m += 3) {

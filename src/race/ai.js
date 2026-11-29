@@ -44,21 +44,25 @@ export class AIDriver {
     let vCap = Infinity;
     const myS = i * t.spacing;
     for (const o of R.cars) {
-      if (o === e || o.retired) continue;
+      if (o === e || o.retired || (o.pit && !o.pit.visible)) continue;
       let ds = o.physics.i * t.spacing - myS;
       if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
       const od = o.physics.d;
-      if (ds > 0 && ds < 42) {
+      const closing = v - Math.max(0, o.physics.speed);
+      const range = Math.max(42, 18 + Math.max(0, closing) * 1.8);
+      if (ds > 0 && ds < range) {
         const myPath = lineOff + this.lane;
-        if (Math.abs(od - myPath) < 2.5) {
-          const closing = v - Math.max(0, o.physics.speed);
+        // Never drive into the back of a car while still moving out to pass it
+        if (Math.abs(od - p.d) < 2.2 && ds < 18) vCap = Math.min(vCap, Math.max(0, o.physics.speed) + Math.max(0, ds - 7) * 0.5);
+        const width = o.pit ? 4.5 : 2.5;             // merging cars may still move across
+        if (Math.abs(od - myPath) < width) {
           const left = od - (-hw + 1.2), right = (hw - 1.2) - od;
           const side = right > left ? 1 : -1;
           const room = Math.max(left, right);
           if ((closing > 1.5 * (1.2 - this.aggression) || ds < 14) && room > 3.2) {
             laneTarget = od + side * 3.1 - lineOff;
           } else {
-            vCap = Math.min(vCap, Math.max(0, o.physics.speed) + (ds - 11) * 0.6);
+            vCap = Math.min(vCap, Math.max(0, o.physics.speed) + Math.max(0, ds - 13) * 0.45);
           }
         }
       } else if (ds > -7 && ds <= 0 && Math.abs(od - p.d) < 2.8) {
@@ -66,6 +70,10 @@ export class AIDriver {
         laneTarget += Math.sign(p.d - od || 1) * (2.8 - Math.abs(od - p.d));
       }
     }
+    // Just rejoined from the pits: hold the track edge for a few seconds
+    if (this.holdT > 0) { this.holdT -= dt; laneTarget = this.lane; }
+    // Cool-down lap: move off the racing line so cars still racing can pass
+    if (e.finished) laneTarget = Math.sign(lineOff || 1) * -1 * (hw - 1.6) - lineOff;
     this.lane += (laneTarget - this.lane) * Math.min(1, dt * 1.6);
     const targetD = clamp(lineOff + this.lane, -hw + 1.1, hw - 1.1);
 
@@ -79,7 +87,7 @@ export class AIDriver {
 
     // ---- speed ----
     let pace = this.pace;
-    if (e.finished) pace *= 0.55;                     // cool-down lap
+    if (e.finished) pace *= 0.72;                     // cool-down lap
     if (this.diff.id === 'easy' && R.player && !R.player.finished) {
       // very light rubber band on Easy only
       const gap = e.prog - R.player.prog;

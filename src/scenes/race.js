@@ -10,6 +10,8 @@ import { VoxelParticles, SkidMarks } from '../fx/effects.js';
 import { computeRacingLine, computeSpeedPlan } from '../race/racingLine.js';
 import { AIDriver, DIFFICULTY } from '../race/ai.js';
 import { TEAMS } from '../cars/teams.js';
+import { CarCondition, COMPOUND } from '../race/condition.js';
+import { PitRun, PitCrew, lineDistance } from '../race/pit.js';
 
 const tmpM = new THREE.Matrix4();
 const V = () => new THREE.Vector3();
@@ -104,6 +106,7 @@ export class RaceScene {
 
     this.def = def;
     this.laps = opts.laps || 3;
+    this.startCompound = COMPOUND[opts.compound] ? opts.compound : 'medium';
     this.difficulty = DIFFICULTY[opts.difficulty] || DIFFICULTY.medium;
     this.track = new Track(def);
     this.built = buildTrack(this.track);
@@ -140,10 +143,19 @@ export class RaceScene {
         ? { power: 0.97 + st.power * 0.006, grip: 0.98 + st.grip * 0.004 }
         : { power: 0.96 + st.power * 0.008, grip: 1.0 };
       c.ai = c.isPlayer ? null : new AIDriver(c, this, this.difficulty, rnd);
+      // Strategy: start tyre and planned stop lap (AI); player uses the garage choice
+      c.plan = c.isPlayer ? { compound: this.startCompound, stopLap: null } : this.aiPlan(rnd);
+      c.cond = new CarCondition(c.plan.compound, this.laps, this.track.length, c.team.stats.reliability, rnd);
+      c.physics.mods = c.cond.mods;
+      c.model.setCompound(c.plan.compound);
+      c.model.repair(); c.model.setPuncture(-1); c.model.setWheelsVisible(true); c.model.lift(0);
+      if (c.crew) { c.crew.dispose(); c.crew = null; }
       Object.assign(c, {
         lap: 0, prevI: c.physics.i, marks: [false, false, false], lapStart: 0, last: null, best: null,
         finished: false, finishTime: null, retired: false, prog: 0, cpIdx: -1, cpTime: 0, gap: 0,
         warnings: 0, penalty: 0, offTrack: false, limitT: 0, pos: slot + 1,
+        pit: null, boxReq: false, prevR: lineDistance(this.track, c.physics.i), pitDecideLap: -1,
+        radioFlags: {}, behindT: 0,
       });
       c.q.identity();
     });
@@ -161,6 +173,122 @@ export class RaceScene {
     this.updateProgress();
     this.sortPositions();
     this.place(0);
+  }
+
+  aiPlan(rnd) {
+    const L = this.laps, r = rnd();
+    if (L <= 3) return { compound: r < 0.7 ? 'soft' : 'medium', stopLap: null };
+    if (L <= 5) {
+      if (r < 0.4) return { compound: 'medium', stopLap: 3 };
+      if (r < 0.75) return { compound: 'soft', stopLap: 2 + Math.round(rnd()) };
+      return { compound: 'hard', stopLap: null };
+    }
+    if (r < 0.45) return { compound: 'medium', stopLap: 4 };
+    if (r < 0.8) return { compound: 'soft', stopLap: 3 };
+    return { compound: 'hard', stopLap: 5 };
+  }
+
+  // Laps still to drive, including the unfinished part of the current lap
+  lapsRemaining(c) {
+    if (c.lap === 0) return this.laps;
+    const frac = (c.physics.i * this.track.spacing) / this.track.length;
+    return Math.max(0, this.laps - (c.lap - 1) - frac);
+  }
+
+  requestBox(on = !this.player.boxReq) { if (!this.player.pit) this.player.boxReq = on; return this.player.boxReq; }
+  setPitChoice(choice) { const pit = this.player.pit; if (pit && !pit.locked) Object.assign(pit.choice, choice); }
+
+  defaultChoice(c) {
+    const left = Math.max(0, this.laps - c.lap);
+    return { compound: CarCondition.suggest(left), fw: c.cond.frontWingDamage > 0.25, rw: c.cond.rw > 0.25,
+      fuel: c.cond.fuel < c.cond.fuelPerLap * (left + 0.2) };
+  }
+
+  aiWantsToPit(c) {
+    const cond = c.cond, lapsLeft = this.laps - c.lap + 1;
+    if (cond.puncture >= 0) return true;
+    if (lapsLeft <= 1) return false;                         // never stop on the last lap
+    if (cond.frontWingDamage > 0.45 || cond.rw > 0.4) return true;
+    if (cond.maxWear > 0.78) return true;
+    if (c.plan.stopLap && c.lap >= c.plan.stopLap && cond.stops === 0) return true;
+    // Undercut: stuck behind someone for a while and the stop is due next lap
+    if (c.plan.stopLap && cond.stops === 0 && c.plan.stopLap - c.lap === 1 && c.behindT > 25) return true;
+    return false;
+  }
+
+  onPitStopStart(c, run) {
+    if (this.camera.position.distanceTo(c.model.root.position) < 250 || c.isPlayer) c.crew = new PitCrew(this.scene, c, run);
+    c.onTyresFitted = () => c.model.setCompound(run.choice.compound);
+    if (c.isPlayer) this.emit('pitstop', 'start', run);
+  }
+
+  onPitStopEnd(c, run) {
+    const ch = run.choice, cond = c.cond;
+    cond.fit(ch.compound);
+    cond.stops++; cond.used.push(ch.compound);
+    if (ch.fw) cond.fw = [0, 0];
+    if (ch.rw) cond.rw = 0;
+    if (ch.fw || ch.rw) { c.model.repair(); if (!ch.rw) c.model.damageRearWing(cond.rw); }
+    if (ch.fuel) cond.fuel += cond.fuelPerLap * 1.2;
+    c.model.setCompound(ch.compound);
+    c.model.setPuncture(-1);
+    c.crew?.release();
+    c.radioFlags = {};
+    if (c.isPlayer) this.emit('pitstop', 'end', run);
+  }
+
+  safeRelease(c, run) {
+    // Hold the car if another car is coming down the fast lane right behind
+    for (const o of this.cars) {
+      if (o === c || !o.pit || o.pit.phase === 'stop') continue;
+      const gap = run.r - o.pit.r;
+      if (gap > 0 && gap < 14) return false;
+    }
+    return true;
+  }
+
+  radio(c, key, text) {
+    if (!c.isPlayer || c.radioFlags[key]) return;
+    c.radioFlags[key] = true;
+    this.emit('radio', text);
+  }
+
+  handleCondition(c, dt) {
+    const cond = c.cond, p = c.physics;
+    for (const ev of cond.events) {
+      if (ev.type === 'wing') {
+        const pos = c.model.breakWing(ev.side);
+        if (pos) this.spawnDebris(pos, c.team, p);
+        this.radio(c, 'wing' + ev.side, 'Front wing damage. Box this lap.');
+      } else if (ev.type === 'rearwing') {
+        c.model.damageRearWing(cond.rw);
+        this.radio(c, 'rw', 'Rear wing damaged, we are losing downforce.');
+      } else if (ev.type === 'puncture') {
+        c.model.setPuncture(ev.wheel);
+        this.radio(c, 'punct', 'Puncture! Box, box.');
+        if (c.isPlayer) c.boxReq = true;
+      } else if (ev.type === 'fault') {
+        const msg = { misfire: 'Engine misfire. Short shift and bring it home.', gearbox: 'Gearbox problem, it is stuck in gear.', hydraulics: 'Hydraulics pressure low, steering is heavy.' }[ev.fault];
+        if (c.isPlayer) this.emit('radio', msg);
+      } else if (ev.type === 'faultEnd' && c.isPlayer) this.emit('radio', 'Issue cleared. Push now.');
+    }
+    cond.events.length = 0;
+    p.gearStuck = cond.fault?.type === 'gearbox';
+    if (!c.isPlayer || c.finished) return;
+    const lapsLeft = this.laps - c.lap + 1;
+    if (cond.maxWear > 0.75 && lapsLeft > 1) this.radio(c, 'wear1', 'Tyres are going off. Box this lap?');
+    if (cond.maxWear > 0.92 && lapsLeft > 1) this.radio(c, 'wear2', 'Tyres are gone! Box, box.');
+    if (cond.engineT > 122) this.radio(c, 'heat', 'Engine temps high. Pull out of the tow.');
+    if (c.lap > 0 && cond.fuel < cond.fuelPerLap * this.lapsRemaining(c) * 0.92) this.radio(c, 'fuel', 'Fuel is critical. Lift and coast.');
+  }
+
+  spawnDebris(pos, team, p) {
+    const cols = [team.primary, team.secondary, team.accent, 0x24272c];
+    for (let k = 0; k < 18; k++) {
+      this.debris.spawn(pos.x, pos.y + 0.2, pos.z,
+        p.vx * 0.5 + (Math.random() - 0.5) * 8, 2 + Math.random() * 5, p.vz * 0.5 + (Math.random() - 0.5) * 8,
+        1.4 + Math.random(), 0.12 + Math.random() * 0.14, cols[k % cols.length], 12);
+    }
   }
 
   buildFlag() {
@@ -222,15 +350,46 @@ export class RaceScene {
     for (const c of this.cars) c.physics.revving = !go;
     if (!go) return;
     this.raceTime += dt;
+    this.lastDt = dt;
     this.updateSlipstream(dt);
     const h = dt / 2;
+    const P = this.track.def.pit;
     for (const c of this.cars) {
       if (c.retired) continue;
-      let inp;
-      if (c.isPlayer) inp = (this.autopilot || c.finished) ? this.autoInput(c) : input;
-      else inp = c.ai.input(dt);
-      c.physics.update(h, inp);
-      c.physics.update(h, inp);
+      if (c.pit) {
+        if (c.pit.step(dt)) {
+          c.pit = null; c.boxReq = false;
+          const ai = c.ai || c.autoAI;
+          if (ai) { ai.lane = c.physics.d - this.line[c.physics.i]; ai.holdT = 4; }
+        }
+      } else {
+        let inp;
+        if (c.isPlayer) inp = (this.autopilot || c.finished) ? this.autoInput(c) : input;
+        else inp = c.ai.input(dt);
+        c.physics.update(h, inp);
+        c.physics.update(h, inp);
+      }
+      if (!c.pit) c.cond.update(dt, c.physics, this.raceTime, this.track.length);
+      else c.cond.computeMods(this.raceTime);
+      this.handleCondition(c, dt);
+
+      // Pit decisions and entry
+      const r = lineDistance(this.track, c.physics.i);
+      if (P && !c.pit && !c.finished) {
+        if (!c.isPlayer && c.pitDecideLap !== c.lap && r > P.entry - 260 && r < P.entry - 200) {
+          c.pitDecideLap = c.lap;
+          c.boxReq = this.aiWantsToPit(c);
+        }
+        if (c.isPlayer && this.autopilot && c.pitDecideLap !== c.lap && r > P.entry - 260 && r < P.entry - 200) {
+          c.pitDecideLap = c.lap; c.boxReq = c.boxReq || this.aiWantsToPit(c);
+        }
+        if (c.boxReq && c.prevR < P.entry && r >= P.entry && r < P.entry + 30) {
+          c.pit = new PitRun(this, c, this.defaultChoice(c));
+          if (c.isPlayer) this.emit('pitstop', 'enter', c.pit);
+        }
+      }
+      c.prevR = r;
+      if (c.crew) { c.crew.update(dt); if (c.crew.finished) { c.crew.dispose(); c.crew = null; } }
     }
     this.resolveContacts();
     this.updateProgress();
@@ -244,7 +403,7 @@ export class RaceScene {
       let tow = 0, dirty = 0;
       const myS = c.physics.i * t.spacing;
       for (const o of this.cars) {
-        if (o === c || o.retired) continue;
+        if (o === c || o.retired || (o.pit && !o.pit.visible) || c.pit) continue;
         let ds = o.physics.i * t.spacing - myS;
         if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
         if (ds < 4 || ds > 32 || Math.abs(o.physics.d - c.physics.d) > 2.6) continue;
@@ -259,9 +418,10 @@ export class RaceScene {
 
   resolveContacts() {
     const t = this.track, L = t.length;
-    const cs = this.cars.filter((c) => !c.retired);
+    const cs = this.cars.filter((c) => !c.retired && (!c.pit || c.pit.visible));
     for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
       const A = cs[a].physics, B = cs[b].physics;
+      const dmgK = cs[a].isPlayer || cs[b].isPlayer ? 1 : 0.6;   // AI-vs-AI contact is gentler on parts
       let ds = B.i * t.spacing - A.i * t.spacing;
       if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
       const dd = B.d - A.d;
@@ -276,6 +436,8 @@ export class RaceScene {
         this.scaleSpeed(A, 0.995); this.scaleSpeed(B, 0.995);
         A.hitWall = Math.max(A.hitWall, 0.35); B.hitWall = Math.max(B.hitWall, 0.35);
         A.wallSide = s; B.wallSide = -s;
+        const lat = (3 + rel * 0.5) * dmgK;
+        A.impact = { speed: lat, kind: 'side', side: s }; B.impact = { speed: lat, kind: 'side', side: -s };
       } else {
         // Nose to tail: the car behind loses speed, the one ahead gets a shove
         const [rear, front] = ds > 0 ? [A, B] : [B, A];
@@ -289,6 +451,8 @@ export class RaceScene {
           rear.hitWall = Math.max(rear.hitWall, Math.min(1, rel / 12));
           front.hitWall = Math.max(front.hitWall, Math.min(1, rel / 12));
           rear.wallSide = 0; front.wallSide = 0;
+          rear.impact = { speed: rel * dmgK, kind: 'nose', side: 0 };
+          front.impact = { speed: rel * dmgK, kind: 'tail', side: 0 };
         }
       }
     }
@@ -353,6 +517,11 @@ export class RaceScene {
       else c.gap = c.cpTime - (this.leaderTimes.get(c.cpIdx) ?? c.cpTime) + c.penalty;
     });
     this.order = sorted;
+    for (let k = 1; k < sorted.length; k++) {
+      const c = sorted[k], ahead = sorted[k - 1];
+      const close = !c.finished && !ahead.finished && c.gap - ahead.gap < 1.0 && c.gap >= 0 && ahead.gap >= 0;
+      c.behindT = close ? (c.behindT || 0) + (this.lastDt || 0) : 0;
+    }
   }
 
   trackLimits(dt) {
@@ -386,6 +555,7 @@ export class RaceScene {
       gap: c === leader ? 0 : c.finished ? c.finishTime - leader.finishTime : null,
       lapsDown: !c.finished && leader.finished ? Math.max(0, this.laps - c.lap + 1) : 0,
       points: c.retired ? 0 : POINTS[c.pos - 1] || 0,
+      stops: c.cond.stops, tyres: c.cond.used.map((x) => COMPOUND[x].letter).join('-'),
     }));
   }
 
@@ -439,6 +609,17 @@ export class RaceScene {
         sparkAt(root.position.clone().add(side), 3, 6);
       }
       if (tick && p.bottoming > 0.1 && sp > 40) sparkAt(root.position.clone().addScaledVector(fwd, 0.4), Math.ceil(p.bottoming * 4), 3);
+      // Puncture: rim sparks from the deflated wheel
+      const cond = c.cond;
+      if (cond.puncture >= 0 && sp > 8 && tick) {
+        const wi = [0, 1, 2, 3][cond.puncture];
+        sparkAt(wpos[wi], 3, 2);
+      }
+      // Engine smoke when overheating or misfiring
+      if (tick && (cond.engineT > 122 || cond.fault?.type === 'misfire')) {
+        const ex = root.position.clone().addScaledVector(fwd, -2.2).addScaledVector(up, 0.6);
+        this.smoke.spawn(ex.x, ex.y, ex.z, vel.x * 0.3, 1.5, vel.z * 0.3, 1.4, 0.3, cond.fault ? 0x3a3c40 : 0x9a9ea4);
+      }
     }
     this.smoke.update(dt); this.debris.update(dt); this.sparks.update(dt);
   }

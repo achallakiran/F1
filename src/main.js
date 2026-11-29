@@ -30,6 +30,8 @@ let mode = 'garage';
 let trackIndex = +store.get('vgp.track', 0) || 0;
 let laps = +store.get('vgp.laps', 3) || 3;
 let diffId = store.get('vgp.diff', 'medium');
+let tyreId = store.get('vgp.tyre', 'medium');
+if (!['soft', 'medium', 'hard'].includes(tyreId)) tyreId = 'medium';
 if (!DIFFICULTY[diffId]) diffId = 'medium';
 
 const viewport = new Viewport(stage, renderer, (vp) => {
@@ -87,7 +89,13 @@ Object.values(DIFFICULTY).forEach((d) => {
   b.onclick = () => { diffId = d.id; store.set('vgp.diff', d.id); syncPicks(); };
   $('diffPick').appendChild(b);
 });
+[['soft', 'S'], ['medium', 'M'], ['hard', 'H']].forEach(([id, l]) => {
+  const b = document.createElement('button'); b.textContent = l; b.dataset.v = id; b.className = 'tyre-' + l.toLowerCase();
+  b.onclick = () => { tyreId = id; store.set('vgp.tyre', id); syncPicks(); };
+  $('tyrePick').appendChild(b);
+});
 function syncPicks() {
+  $('tyrePick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === tyreId));
   [...pick.children].forEach((c, i) => c.classList.toggle('on', i === trackIndex));
   $('lapPick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === laps));
   $('diffPick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === diffId));
@@ -166,6 +174,12 @@ function ensureRace() {
     $('penChip').textContent = total ? `+${total}s` : '';
   });
   race.on('chequered', () => banner('CHEQUERED FLAG', 'final', 2000));
+  race.on('radio', (text) => radio(text));
+  race.on('pitstop', (stage, run) => {
+    if (stage === 'enter') { radio('Box confirmed. Limiter on.'); showPitBoard(run); }
+    if (stage === 'start') { $('pitBoard').classList.add('hidden'); }
+    if (stage === 'end') radio(`Stop ${run.total.toFixed(1)}s. Go, go, go!`);
+  });
   race.on('finish', () => {
     clearTimeout(resultsTimer);
     resultsTimer = setTimeout(showResults, race.player.retired ? 300 : 3200);
@@ -177,7 +191,10 @@ function startRace() {
   ensureRace();
   clearTimeout(resultsTimer);
   const def = TRACKS[trackIndex];
-  race.load(def, TEAMS[garage.index], { laps, difficulty: diffId });
+  race.load(def, TEAMS[garage.index], { laps, difficulty: diffId, compound: tyreId });
+  $('pitBoard').classList.add('hidden');
+  $('pitBtn').className = 'hudbtn pitbtn';
+  $('radio').className = 'radio';
   buildMinimap();
   $('lapLast').textContent = '–'; $('lapBest').textContent = '–'; $('penChip').textContent = '';
   $('posOf').textContent = `/${race.cars.length}`;
@@ -189,6 +206,42 @@ function startRace() {
   showCamToast(race.cameraMode.name);
   setPaused(false);
 }
+
+let radioTimer = 0;
+function radio(text) {
+  const el = $('radio');
+  el.textContent = text;
+  el.className = 'radio show';
+  clearTimeout(radioTimer);
+  radioTimer = setTimeout(() => { el.className = 'radio'; }, 3200);
+}
+
+// ---- pit board: choices while driving down the pit lane ----
+function showPitBoard(run) {
+  const ch = run.choice, cond = race.player.cond;
+  const tyres = $('pbTyres');
+  tyres.innerHTML = '';
+  [['soft', 'S'], ['medium', 'M'], ['hard', 'H']].forEach(([id, l]) => {
+    const b = document.createElement('button');
+    b.className = `tyre ${l.toLowerCase()}${ch.compound === id ? ' on' : ''}`;
+    b.innerHTML = `<b>${l}</b><small>${id.toUpperCase()}</small>`;
+    b.onclick = () => { race.setPitChoice({ compound: id }); showPitBoard(run); };
+    tyres.appendChild(b);
+  });
+  const tog = (el, key, possible) => {
+    el.className = possible ? (ch[key] ? 'on' : '') : 'off';
+    el.onclick = possible ? () => { race.setPitChoice({ [key]: !ch[key] }); showPitBoard(run); } : null;
+  };
+  tog($('pbFw'), 'fw', cond.frontWingDamage > 0.02);
+  tog($('pbRw'), 'rw', cond.rw > 0.02);
+  tog($('pbFuel'), 'fuel', true);
+  $('pitBoard').classList.remove('hidden');
+}
+$('pitBtn').onclick = () => {
+  if (!race || race.player.pit) return;
+  const on = race.requestBox();
+  radio(on ? 'Copy. Box this lap.' : 'Okay, stay out.');
+};
 
 function setPaused(p) {
   if (!race) return;
@@ -240,7 +293,8 @@ function showResults() {
     return `<div class="rrow${r.isPlayer ? ' me' : ''}"><span class="p">${r.retired ? '–' : r.pos}</span>
       <span class="c" style="background:${hex(teamColor(r.team))}"></span>
       <span>${r.driver.toUpperCase()}</span><span class="t">${t}${r.penalty ? ` <em class="pen">+${r.penalty}s</em>` : ''}</span>
-      <span class="b">${fmt(r.best)}</span><span class="pts">${r.points ? '+' + r.points : ''}</span></div>`;
+      <span class="b">${fmt(r.best)}</span><span class="pts">${r.points ? '+' + r.points : ''}</span>
+      <span class="st">${r.tyres}${r.stops ? ` · ${r.stops} STOP${r.stops > 1 ? 'S' : ''}` : ''}</span></div>`;
   }).join('');
   const earned = me.points;
   const total = (+store.get('vgp.points', 0) || 0) + earned;
@@ -311,13 +365,47 @@ function drawTower() {
     else if (c.retired) g = 'OUT';
     else if (c.gap < 0) g = `+${-c.gap}L`;
     else g = `+${c.gap.toFixed(1)}`;
-    html += `<div class="trow${c.isPlayer ? ' me' : ''}"><span class="p">${i + 1}</span><span class="c" style="background:${hex(teamColor(c.team))}"></span><span>${c.code}</span><span class="g">${g}</span></div>`;
+    const tc = c.pit ? '<em class="tc pit">PIT</em>' : `<em class="tc ${c.cond.compound.letter.toLowerCase()}">${c.cond.compound.letter}</em>`;
+    html += `<div class="trow${c.isPlayer ? ' me' : ''}"><span class="p">${i + 1}</span><span class="c" style="background:${hex(teamColor(c.team))}"></span><span>${c.code}${tc}</span><span class="g">${g}</span></div>`;
     last = i;
   }
   $('tower').innerHTML = html;
 }
 
 const speedLines = new SpeedLines($('speedLines'));
+const wearColor = (w) => (w < 0.45 ? '#f4f4f4' : w < 0.7 ? '#ffd21a' : w < 0.88 ? '#ff8a1f' : '#ff3b3b');
+const WARN = (icon, red) => `<svg class="${red ? 'red' : ''}"><use href="#${icon}"/></svg>`;
+function updateStatus() {
+  const c = race.player, cond = c.cond;
+  for (let w = 0; w < 4; w++) {
+    const el = $('stT' + w);
+    el.style.fill = w === cond.puncture ? '#ff3b3b' : wearColor(cond.wear[w]);
+    el.style.opacity = cond.temp[w] < 70 ? 0.6 : 1;
+    el.classList.toggle('warnblink', w === cond.puncture);
+  }
+  $('stFwL').style.fill = cond.fw[0] > 0.45 ? '#ff3b3b' : cond.fw[0] > 0.1 ? '#ffd21a' : '#fff';
+  $('stFwR').style.fill = cond.fw[1] > 0.45 ? '#ff3b3b' : cond.fw[1] > 0.1 ? '#ffd21a' : '#fff';
+  $('stRw').style.fill = cond.rw > 0.4 ? '#ff3b3b' : cond.rw > 0.1 ? '#ffd21a' : '#fff';
+  $('stComp').textContent = cond.compound.letter;
+  const fuelRatio = cond.fuel / (cond.fuelPerLap * race.laps * 1.05);
+  const fb = $('stFuel');
+  fb.style.width = `${Math.min(1, fuelRatio) * 100}%`;
+  fb.style.background = cond.fuel < cond.fuelPerLap * race.lapsRemaining(c) * 0.95 ? '#ff3b3b' : '#1fd15a';
+  const eb = $('stEng');
+  const et = Math.max(0, Math.min(1, (cond.engineT - 80) / 50));
+  eb.style.width = `${et * 100}%`;
+  eb.style.background = cond.engineT > 122 ? '#ff3b3b' : cond.engineT > 110 ? '#ffd21a' : '#1fd15a';
+  let warn = '';
+  if (cond.puncture >= 0) warn += WARN('i-pit', true);
+  else if (cond.maxWear > 0.75) warn += WARN('i-pit', cond.maxWear > 0.9);
+  if (cond.frontWingDamage > 0.45 || cond.rw > 0.4) warn += WARN('i-wing', true);
+  if (cond.engineT > 122) warn += WARN('i-temp', true);
+  if (cond.fault) warn += WARN('i-warn', false);
+  $('stWarn').innerHTML = warn;
+  const btn = $('pitBtn');
+  btn.className = `hudbtn pitbtn${c.pit ? ' inpit' : c.boxReq ? ' armed' : ''}`;
+}
+
 function updateRaceHud() {
   const c = race.player, p = c.physics;
   $('spd').textContent = Math.round(Math.abs(p.speed) * 3.6);
@@ -344,7 +432,7 @@ function frame() {
     race.update(dt, input.read());
     hudTick += dt; slowTick += dt;
     if (hudTick > 0.05) { hudTick = 0; updateRaceHud(); drawMinimap(); }
-    if (slowTick > 0.25) { slowTick = 0; drawTower(); }
+    if (slowTick > 0.25) { slowTick = 0; drawTower(); updateStatus(); }
     const kmh = Math.max(0, race.physics.speed) * 3.6;
     const cam = race.cameraMode.id;
     const amt = race.paused || cam === 'top' || cam === 'tv' ? 0 : Math.max(0, (kmh - 210) / 110) * 0.9;
@@ -366,6 +454,6 @@ window.__app = {
     syncPicks(); startRace(); return race;
   },
   get race() { return race; },
-  hud: () => { updateRaceHud(); drawMinimap(); drawTower(); },
+  hud: () => { updateRaceHud(); drawMinimap(); drawTower(); updateStatus(); },
   results: showResults,
 };

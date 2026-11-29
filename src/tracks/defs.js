@@ -37,7 +37,7 @@ export const TRACKS = [
       [16, 362, 0, 6.5, 15],
       [0, 300, 0],
     ],
-    pit: { from: 40, to: 480, side: 1 },
+    pit: { from: 40, to: 230, side: 1, entry: -160, exit: 330 },
     stands: [
       { at: 120, side: -1, len: 120 },
       { at: 690, side: -1, len: 60 },
@@ -73,7 +73,7 @@ export const TRACKS = [
       [132, 442, 0, 8, 15],
       [182, 300, 0, 8, 8],
     ],
-    pit: { from: 30, to: 420, side: -1 },
+    pit: { from: 20, to: 200, side: -1, entry: -240, exit: 320 },
     stands: [
       { at: 60, side: 1, len: 200 },
       { at: 330, side: 1, len: 160 },

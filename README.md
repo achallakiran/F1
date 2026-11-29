@@ -4,7 +4,15 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 4 (race core)
+## Status: Phase 5 (pit stops, wear, damage)
+- Tyres: Soft / Medium / Hard with per-corner wear, temperature window and an end-of-life cliff; start tyre picked in the garage.
+- Fuel load, engine temperature (tow and dirty air heat it up), brake fade.
+- Damage: front wing halves break off with flying voxel debris, rear wing damage, punctures with rim sparks; rare reliability faults (misfire, gearbox, hydraulics).
+- Real pit lanes on both tracks with entry/exit roads and 100 km/h limiter; PIT icon to box this lap; pit board (tyres, wings, fuel) while driving down the lane; voxel pit crew in team colours.
+- AI strategies (start tyre, stop lap, undercuts, damage stops), PIT and tyre letters in the tower, stops in the results.
+- HUD: car status panel (tyre wear colours, wings, fuel, engine temperature, warnings) and team radio messages.
+
+## Phase 4 (race core)
 - Full races: 10-car field (player + 9 AI teams), 3 / 5 / 7 laps, Easy / Medium / Hard AI, chosen in the garage.
 - AI: racing line + speed plan per track, team-based pace, overtaking, side-by-side space, defending by line, start reactions, occasional mistakes.
 - Racing: car-to-car contact, slipstream on straights, dirty air in corners, track-limits warnings with +5 s penalties.

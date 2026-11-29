@@ -45,6 +45,8 @@ export class CarPhysics {
     this.hitWall = 0; this.wallSide = 0; this.kerbHit = 0; this.bottoming = 0; this.light = 0;
     this.brakeHeat = 0; this.input = { throttle: 0, brake: 0, steer: 0 };
     this.tow = 0; this.dirty = 0;
+    this.impact = null; this.lastYaw = 0; this.gearStuck = false;
+    this.mods = { grip: 1, frontGrip: 1, power: 1, downforce: 1, steer: 1, brake: 1, pull: 0 };
     this.y = t.surfaceY(p.i, p.d);
   }
 
@@ -58,7 +60,8 @@ export class CarPhysics {
   updateGear(vF, dt) {
     this.shiftT = Math.max(0, this.shiftT - dt);
     const g = this.gear;
-    if (g < 8 && vF > GEAR_TOP[g] * 0.97) { this.gear++; this.shiftT = 0.07; }
+    if (this.gearStuck) { /* gearbox fault: hold the current gear */ }
+    else if (g < 8 && vF > GEAR_TOP[g] * 0.97) { this.gear++; this.shiftT = 0.07; }
     else if (g > 1 && vF < GEAR_TOP[g - 1] * 0.82) { this.gear--; this.shiftT = 0.04; }
     const lo = GEAR_TOP[this.gear - 1] * 0.82, hi = GEAR_TOP[this.gear];
     const r = Math.max(0, Math.min(1, (vF - lo) / (hi - lo)));
@@ -79,7 +82,8 @@ export class CarPhysics {
     const dx = this.x - t.X[i], dz = this.z - t.Z[i];
     this.d = dx * -t.TZ[i] + dz * t.TX[i];
     this.surface = t.surfaceType(i, this.d);
-    const grip = GRIP[this.surface] * this.perf.grip * (1 - 0.07 * this.dirty);
+    const M = this.mods;
+    const grip = GRIP[this.surface] * this.perf.grip * M.grip * (1 - 0.07 * this.dirty);
     const onRoad = this.surface === SURF.ROAD || this.surface === SURF.KERB;
     const effBank = onRoad ? t.BANK[i] : 0;
 
@@ -87,7 +91,7 @@ export class CarPhysics {
     const lock = tune.steerMax / (1 + Math.max(0, vF) / A.sens);
     const target = input.steer * lock;
     const ds = target - this.steer;
-    const rate = (input.steer === 0 ? A.rate * 1.4 : A.rate) * tune.steerMax;
+    const rate = (input.steer === 0 ? A.rate * 1.4 : A.rate) * tune.steerMax * M.steer;
     this.steer += Math.sign(ds) * Math.min(Math.abs(ds), rate * dt);
     const steerUse = Math.min(1, Math.abs(this.steer) / (lock || 1));
 
@@ -97,11 +101,13 @@ export class CarPhysics {
     if (input.throttle > 0) {
       const curve = 0.9 + 0.1 * Math.sin((this.rpm - 5200) / 7300 * Math.PI);
       const vmax = tune.vmax * (0.94 + 0.06 * this.perf.power) * (1 + 0.055 * this.tow);
-      a += input.throttle * tune.accel * this.perf.power * curve * Math.max(0, 1 - (vF / vmax) ** 2) * (vF < 0 ? 2 : 1);
+      a += input.throttle * tune.accel * this.perf.power * M.power * curve * Math.max(0, 1 - (vF / vmax) ** 2) * (vF < 0 ? 2 : 1);
       if (this.shiftT > 0) a *= 0.35;
+      if (this.gearStuck && vF > GEAR_TOP[this.gear] * 0.99) a = Math.min(a, 0);
     }
     if (input.brake > 0) {
-      if (vF > 0.5) a -= input.brake * tune.brake * Math.min(1, grip / 1.3);
+      const fade = this.brakeHeat > 0.85 ? 0.78 : 1;
+      if (vF > 0.5) a -= input.brake * tune.brake * fade * M.brake * Math.min(1, grip / 1.3);
       else a -= input.brake * 6;
     }
     a -= 0.00012 * (1 - 0.35 * this.tow) * vF * Math.abs(vF);
@@ -116,7 +122,7 @@ export class CarPhysics {
     let yawRate = -(vF * Math.tan(this.steer)) / WHEELBASE;
     const turnDir = Math.sign(yawRate);
     const bankHelp = G * Math.sin(Math.abs(effBank)) * (turnDir === Math.sign(effBank) ? 1 : -1);
-    let aMax = grip * (G * Math.cos(effBank) + tune.downforce * vF * vF) + (turnDir ? bankHelp : 0);
+    let aMax = grip * Math.min(1.12, M.frontGrip) * (G * Math.cos(effBank) + tune.downforce * M.downforce * vF * vF) + (turnDir ? bankHelp : 0);
     if (vF > 15) aMax *= 1 + 0.18 * input.brake - 0.05 * input.throttle;
     aMax = Math.max(2, aMax);
     const aReq = Math.abs(vF * yawRate);
@@ -141,6 +147,9 @@ export class CarPhysics {
       yawRate += (Math.random() - 0.5) * 0.08 * (1 - A.stab * 0.5);
     }
 
+    // Puncture / uneven wing damage pulls the car to one side
+    if (M.pull) yawRate += M.pull * 0.07 * Math.min(1, Math.max(0, vF) / 30);
+    this.lastYaw = yawRate;
     this.lateralG = Math.min(aReq, aMax) / G;
     this.heading += yawRate * dt;
 
@@ -183,6 +192,7 @@ export class CarPhysics {
         this.vx *= 1 - loss; this.vz *= 1 - loss;
         this.hitWall = Math.max(this.hitWall, Math.min(1, Math.abs(vn) / 10 + 0.2));
         this.wallSide = Math.sign(d);
+        if (!this.impact || this.impact.speed < Math.abs(vn)) this.impact = { speed: Math.abs(vn), kind: 'wall', side: Math.sign(d) };
         this.drift = 0;
       }
     }

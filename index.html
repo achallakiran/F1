@@ -64,6 +64,25 @@
         <path d="M14 10 H7 V15 Q7 21 14 21 M34 10 H41 V15 Q41 21 34 21" fill="none" stroke="currentColor" stroke-width="3"/>
         <path d="M21 30 H27 V36 H33 V42 H15 V36 H21 Z" fill="currentColor"/>
       </symbol>
+      <symbol id="i-pit" viewBox="0 0 48 48">
+        <circle cx="20" cy="26" r="15" fill="none" stroke="currentColor" stroke-width="5"/>
+        <circle cx="20" cy="26" r="5" fill="currentColor"/>
+        <path d="M30 4 L44 18 L38 24 L24 10 Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-fuel" viewBox="0 0 48 48">
+        <path d="M10 6 H28 V42 H10 Z" fill="none" stroke="currentColor" stroke-width="4"/>
+        <path d="M13 10 H25 V20 H13 Z" fill="currentColor"/>
+        <path d="M28 16 H34 L38 20 V36 Q38 40 34 40" fill="none" stroke="currentColor" stroke-width="3.5"/>
+      </symbol>
+      <symbol id="i-wing" viewBox="0 0 48 48">
+        <path d="M4 30 H44 V36 H4 Z M8 22 H40 L38 28 H10 Z" fill="currentColor"/>
+        <path d="M4 18 V40 M44 18 V40" stroke="currentColor" stroke-width="4"/>
+      </symbol>
+      <symbol id="i-temp" viewBox="0 0 48 48">
+        <path d="M20 6 H28 V28 A8 8 0 1 1 20 28 Z" fill="none" stroke="currentColor" stroke-width="4"/>
+        <circle cx="24" cy="34" r="5" fill="currentColor"/><path d="M24 14 V30" stroke="currentColor" stroke-width="4"/>
+      </symbol>
+      <symbol id="i-warn" viewBox="0 0 48 48"><path d="M24 4 L46 42 H2 Z" fill="currentColor"/><path d="M24 16 V30 M24 34 V38" stroke="#111" stroke-width="5"/></symbol>
       <symbol id="i-go" viewBox="0 0 48 48"><path d="M8 10 L26 24 L8 38 Z M24 10 L42 24 L24 38 Z" fill="currentColor"/></symbol>
     </defs>
   </svg>
@@ -74,7 +93,7 @@
     <div id="hud">
       <div class="topbar">
         <div class="chip crumb"><span>PADDOCK</span><b>GARAGE</b></div>
-        <div class="chip build">BUILD 0.4 · PHASE 4</div>
+        <div class="chip build">BUILD 0.5 · PHASE 5</div>
       </div>
 
       <div class="teamcard">
@@ -98,6 +117,7 @@
         <div class="racepick">
           <div class="seg" id="lapPick"><label>LAPS</label></div>
           <div class="seg" id="diffPick"><label>AI</label></div>
+          <div class="seg" id="tyrePick"><label>TYRE</label></div>
         </div>
         <div class="trackpick" id="trackPick"></div>
         <button class="drive" id="driveBtn"><span>RACE</span><svg><use href="#i-go"/></svg></button>
@@ -122,6 +142,35 @@
         <button class="hudbtn" id="pauseBtn" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
       </div>
       <div class="camtoast" id="camToast">CHASE</div>
+      <div class="radio" id="radio"></div>
+      <div class="status" id="status">
+        <svg class="stcar" viewBox="0 0 80 120">
+          <rect id="stFwL" x="6" y="4" width="32" height="8" fill="#fff" opacity=".8"/>
+          <rect id="stFwR" x="42" y="4" width="32" height="8" fill="#fff" opacity=".8"/>
+          <path d="M34 12 H46 L50 40 H62 V86 H50 L46 104 H34 L30 86 H18 V40 H30 Z" fill="rgba(255,255,255,.22)"/>
+          <rect id="stT0" x="4" y="22" width="14" height="22" rx="2"/>
+          <rect id="stT1" x="62" y="22" width="14" height="22" rx="2"/>
+          <rect id="stT2" x="2" y="78" width="16" height="26" rx="2"/>
+          <rect id="stT3" x="62" y="78" width="16" height="26" rx="2"/>
+          <rect id="stRw" x="14" y="108" width="52" height="9" fill="#fff" opacity=".8"/>
+          <text id="stComp" x="40" y="66" text-anchor="middle">M</text>
+        </svg>
+        <div class="stbars">
+          <div class="stb"><svg><use href="#i-fuel"/></svg><i><b id="stFuel"></b></i></div>
+          <div class="stb"><svg><use href="#i-temp"/></svg><i><b id="stEng"></b></i></div>
+          <div class="stwarn" id="stWarn"></div>
+        </div>
+      </div>
+      <button class="hudbtn pitbtn" id="pitBtn" aria-label="Box this lap"><svg><use href="#i-pit"/></svg></button>
+      <div class="pitboard hidden" id="pitBoard">
+        <div class="pb-title"><svg><use href="#i-pit"/></svg><span id="pbTitle">PIT STOP</span></div>
+        <div class="pb-row" id="pbTyres"></div>
+        <div class="pb-row">
+          <button id="pbFw"><svg><use href="#i-wing"/></svg><small>FRONT</small></button>
+          <button id="pbRw"><svg><use href="#i-wing"/></svg><small>REAR</small></button>
+          <button id="pbFuel"><svg><use href="#i-fuel"/></svg><small>FUEL</small></button>
+        </div>
+      </div>
       <div class="lights" id="lightsMsg"></div>
       <div class="speedo">
         <div class="gear" id="gear">N</div>

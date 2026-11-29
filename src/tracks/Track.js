@@ -134,18 +134,23 @@ export class Track {
         else if (outer && k > 1 / 320) { type[i] = SURF.TARMAC; run[i] = 13; }
         else { type[i] = SURF.GRASS; run[i] = outer ? 10 : 8; }
       }
-      // Pit lane overrides
+      // Pit lane: wall between track and lane alongside the garages, and open
+      // asphalt where the entry and exit roads cross over to the lane.
+      const open = new Uint8Array(N);
       if (def.pit && def.pit.side === s) {
-        for (let m = def.pit.from; m <= def.pit.to; m++) {
-          const i = Math.round(m / this.spacing) % N;
-          type[i] = SURF.PIT; run[i] = 2.2; kw[i] = 0;
+        const P = def.pit;
+        for (let m = P.entry; m <= P.exit; m++) {
+          const i = this.idx(Math.round(m / this.spacing));
+          type[i] = SURF.PIT; kw[i] = 0;
+          if (m >= P.from && m <= P.to) run[i] = 2.2;
+          else { run[i] = 20; open[i] = 1; }
         }
       }
       // Smooth the barrier line so walls do not jump
       const runS = smooth(run, 10);
       const barrier = new Float32Array(N);
-      for (let i = 0; i < N; i++) barrier[i] = HW[i] + kw[i] + (type[i] === SURF.PIT ? 2.2 : runS[i]);
-      return { type, kw, barrier };
+      for (let i = 0; i < N; i++) barrier[i] = HW[i] + kw[i] + (type[i] === SURF.PIT && !open[i] ? 2.2 : runS[i]);
+      return { type, kw, barrier, open };
     };
     this.right = side(1);
     this.left = side(-1);
