@@ -1,0 +1,9 @@
+# Voxel GP: build rules
+
+- Static site for GitHub Pages. No build step. Three.js is vendored in `vendor/` and mapped via an importmap.
+- Fixed logical resolution per orientation (`src/core/viewport.js`). All HUD lives inside `#stage` in logical pixels. Never add browser or camera zoom.
+- Car space: 1 voxel = 0.1 m, x = 0 rear to 56 front tip, y = 0 ground, z mirrored about 0. Wheels use 0.05 m voxels. In the world the car faces -Z.
+- Keep car parts as separate meshes (body, frontWing, rearWing, wheels) so damage and pit stops can act on them.
+- Teams and drivers are fictional. Tracks are original and unnamed after real circuits.
+- HUD during races: controls, pause, and transparent overlays (minimap, timing tower, car status) only.
+- Phase plan lives in the claude.ai project doc `claude/f1-plan-v1.md`.

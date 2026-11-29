@@ -1,0 +1,107 @@
+:root {
+  --team: #d81e1e;
+  --accent: #ffd21a;
+  --ink: #f2f4f7;
+  --dim: #8a929c;
+  --glass: rgba(12, 14, 18, 0.62);
+  --cut: 14px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #050607;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  overscroll-behavior: none;
+}
+#stage {
+  position: absolute; left: 50%; top: 50%;
+  transform-origin: 50% 50%;
+  overflow: hidden; background: #0c0d10;
+  font-family: 'Saira Condensed', 'Arial Narrow', sans-serif;
+  color: var(--ink);
+}
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: absolute; inset: 0; pointer-events: none; }
+#hud button { pointer-events: auto; font-family: inherit; cursor: pointer; }
+
+/* Angled "pit wall" chips instead of rounded generic cards */
+.chip {
+  position: absolute; top: 24px; padding: 8px 18px 8px 16px;
+  background: var(--glass); backdrop-filter: blur(6px);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+  letter-spacing: 0.14em; font-weight: 700; font-size: 18px;
+}
+.crumb { left: 0; padding-left: 32px; border-left: 6px solid var(--team); }
+.crumb span { color: var(--dim); margin-right: 10px; }
+.build {
+  right: 0; clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%);
+  font-family: 'JetBrains Mono', monospace; font-size: 14px; color: var(--dim);
+  padding-left: 26px; padding-right: 24px;
+}
+
+.teamcard {
+  position: absolute; left: 0; bottom: 120px; width: 470px;
+  display: grid; grid-template-columns: 110px 1fr; grid-template-rows: auto auto;
+  background: linear-gradient(90deg, rgba(12,14,18,.85), rgba(12,14,18,.35));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 28px) 100%, 0 100%);
+  border-left: 6px solid var(--team);
+}
+.teamcard .num {
+  grid-row: 1 / 3; display: flex; align-items: center; justify-content: center;
+  font-size: 84px; font-weight: 800; font-style: italic; line-height: 1;
+  color: var(--team); text-shadow: 3px 3px 0 rgba(0,0,0,.5);
+  font-family: 'Saira Condensed', sans-serif;
+}
+.teamcard .names { padding: 14px 30px 6px 4px; }
+.team { font-size: 44px; font-weight: 800; font-style: italic; line-height: .95; letter-spacing: .02em; }
+.driver { font-size: 20px; color: var(--dim); letter-spacing: .24em; margin-top: 4px; }
+.stats { padding: 4px 40px 16px 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; }
+.stat { font-size: 13px; letter-spacing: .18em; color: var(--dim); }
+.stat .bar { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; margin-top: 3px; }
+.stat .bar i { height: 7px; background: rgba(255,255,255,.12); transform: skewX(-20deg); }
+.stat .bar i.on { background: var(--accent); }
+
+.nav {
+  position: absolute; top: 50%; width: 64px; height: 96px; margin-top: -48px;
+  border: 0; color: var(--ink); font-size: 56px; line-height: 1; padding: 0 0 8px;
+  background: var(--glass);
+}
+.nav.prev { left: 0; clip-path: polygon(0 0, 100% 12%, 100% 88%, 0 100%); }
+.nav.next { right: 0; clip-path: polygon(0 12%, 100% 0, 100% 100%, 0 88%); }
+.nav:active { background: var(--team); }
+
+.bottombar {
+  position: absolute; left: 0; right: 0; bottom: 24px; height: 64px;
+  display: flex; align-items: center; justify-content: center; gap: 16px;
+}
+.chips { display: flex; gap: 8px; padding: 10px 16px; background: var(--glass);
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); pointer-events: auto; }
+.chips button {
+  width: 34px; height: 34px; border: 0; padding: 0;
+  transform: skewX(-14deg); outline: 2px solid transparent; outline-offset: 2px;
+}
+.chips button.on { outline-color: #fff; }
+.cam {
+  height: 54px; padding: 0 22px; border: 0; color: var(--ink); background: var(--glass);
+  font-size: 18px; letter-spacing: .2em; font-weight: 700;
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  display: flex; align-items: center; gap: 10px;
+}
+.cam .ico { color: var(--accent); font-size: 22px; letter-spacing: 0; }
+.hint {
+  position: absolute; left: 50%; top: 84px; transform: translateX(-50%);
+  font-size: 14px; letter-spacing: .3em; color: var(--dim); opacity: .8;
+  transition: opacity .6s; white-space: nowrap;
+}
+.portrait .hint { font-size: 12px; letter-spacing: .18em; top: 76px; }
+
+/* Portrait: stack the card above the chip row, full width */
+.portrait .teamcard { width: 100%; bottom: 120px; }
+.portrait .team { font-size: 50px; }
+.portrait .chips { flex-wrap: wrap; width: 440px; justify-content: center; }
+.portrait .chips button { width: 30px; height: 30px; }
+.portrait .bottombar { height: 110px; bottom: 16px; }
+.portrait .teamcard { bottom: 150px; }
+.portrait .nav { top: 40%; }
+
+.swap .teamcard { animation: slidein .45s cubic-bezier(.2,.9,.2,1); }
+@keyframes slidein { from { transform: translateX(-40px); opacity: 0; } to { transform: none; opacity: 1; } }

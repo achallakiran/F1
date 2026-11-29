@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0d10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Voxel GP — Garage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,500;0,700;0,800;1,800&family=JetBrains+Mono:wght@500;700&display=swap" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="view"></canvas>
+
+    <div id="hud">
+      <div class="topbar">
+        <div class="chip crumb"><span>PADDOCK</span><b>GARAGE</b></div>
+        <div class="chip build">BUILD 0.1 · PHASE 1</div>
+      </div>
+
+      <div class="teamcard">
+        <div class="num" id="tNum">16</div>
+        <div class="names">
+          <div class="team" id="tName">SCARLET FORGE</div>
+          <div class="driver" id="tDriver">LUCA VARENNE</div>
+        </div>
+        <div class="stats" id="tStats"></div>
+      </div>
+
+      <button class="nav prev" id="prev" aria-label="Previous team">‹</button>
+      <button class="nav next" id="next" aria-label="Next team">›</button>
+
+      <div class="bottombar">
+        <div class="chips" id="chips"></div>
+        <button class="cam" id="cam"><span class="ico">◎</span><span id="camName">HERO</span></button>
+      </div>
+
+      <div class="hint" id="hint">DRAG TO ORBIT · ‹ › SWITCH TEAM</div>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
