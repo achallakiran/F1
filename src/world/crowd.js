@@ -36,7 +36,8 @@ function flagGeo() {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
 export class Crowd {
-  constructor(scene, sections, homeTeam, density = 0.75, rnd = Math.random) {
+  constructor(scene, sections, homeTeam, density = 0.75, rnd = Math.random, palette = null) {
+    const SH = palette?.shirts || SHIRTS, SK = palette?.skin || SKIN;
     this.scene = scene;
     this.sections = sections.map((s, idx) => ({ ...s, idx, mode: 'idle', until: 0, level: 0, people: [] }));
     const people = [];
@@ -45,11 +46,11 @@ export class Crowd {
       for (let n = 0; n < sec.seats.length; n += 5) {
         if (rnd() > density) continue;
         const team = home && rnd() < 0.6;
-        const shirt = team ? (rnd() < 0.5 ? homeTeam.primary : homeTeam.accent) : SHIRTS[Math.floor(rnd() * SHIRTS.length)];
+        const shirt = team ? (rnd() < 0.5 ? homeTeam.primary : homeTeam.accent) : SH[Math.floor(rnd() * SH.length)];
         people.push({
           x: sec.seats[n], y: sec.seats[n + 1], z: sec.seats[n + 2], a: sec.seats[n + 3], r: sec.seats[n + 4],
-          sec: si, shirt, skin: SKIN[Math.floor(rnd() * SKIN.length)], phase: rnd() * 6.28,
-          flag: rnd() < (home ? 0.25 : 0.07), flagColor: home ? homeTeam.primary : SHIRTS[Math.floor(rnd() * SHIRTS.length)],
+          sec: si, shirt, skin: SK[Math.floor(rnd() * SK.length)], phase: rnd() * 6.28,
+          flag: rnd() < (home ? 0.25 : 0.07), flagColor: home ? homeTeam.primary : SH[Math.floor(rnd() * SH.length)],
           along: sec.k * 20 + sec.seats[n + 3],
         });
         sec.people.push(people.length - 1);

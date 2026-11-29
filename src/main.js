@@ -4,6 +4,7 @@ import { GarageScene } from './scenes/garage.js';
 import { RaceScene } from './scenes/race.js';
 import { TEAMS } from './cars/teams.js';
 import { TRACKS } from './tracks/defs.js';
+import '../bonus/village/index.js';   // bonus stage: delete this line + bonus/village to remove it
 import { DIFFICULTY } from './race/ai.js';
 import { Input } from './ui/input.js';
 import { SpeedLines } from './fx/effects.js';
@@ -36,8 +37,10 @@ const store = {
 const garage = new GarageScene(renderer, TEAMS);
 let race = null;
 let recorder = null;
+let trackDetach = null;
 let mode = 'intro';
 let trackIndex = +store.get('vgp.track', 0) || 0;
+if (!TRACKS[trackIndex]) trackIndex = 0;   // e.g. a removed bonus track
 let laps = +store.get('vgp.laps', 3) || 3;
 let diffId = store.get('vgp.diff', 'medium');
 let tyreId = store.get('vgp.tyre', 'medium');
@@ -272,6 +275,9 @@ function startRace() {
   race.awarded = undefined;
   recorder?.dispose();
   race.load(def, TEAMS[garage.index], { laps, difficulty: diffId, compound: tyreId, weather: weatherId, time: timeId, quality });
+  // Optional per-track extras (bonus modules): ambient sound, event hooks
+  trackDetach?.(); trackDetach = null;
+  if (def.attach) { try { trackDetach = def.attach({ race, sound }) || null; } catch (e) { console.error(e); } }
   $('yflag').classList.remove('show');
   $('pitBoard').classList.add('hidden');
   $('pitBtn').className = 'hudbtn pitbtn';
@@ -368,6 +374,7 @@ $('pmRetire').onclick = () => { setPaused(false); race.retire(); };
 $('pmTrack').onclick = () => { trackIndex = (trackIndex + 1) % TRACKS.length; store.set('vgp.track', trackIndex); syncPicks(); startRace(); };
 const toGarage = () => {
   clearTimeout(resultsTimer);
+  trackDetach?.(); trackDetach = null;
   sound.silence();
   setPaused(false);
   skipIntro();

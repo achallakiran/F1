@@ -134,3 +134,9 @@ export const TRACKS = [
     ],
   },
 ];
+
+// Bonus modules add tracks here (see bonus/). Removing a module removes its track.
+export function registerTrack(def) {
+  if (!TRACKS.some((t) => t.id === def.id)) TRACKS.push(def);
+  return def;
+}

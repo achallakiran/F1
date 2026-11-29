@@ -169,7 +169,7 @@ export class RaceScene {
     if (!this.env.built) { this.env.setup(this.opts.time, this.opts.weather, rnd, this.track.length / 52); this.env.built = true; }
     else this.env.resetWeather(rnd, this.track.length / 52);
     this.crowd?.dispose();
-    this.crowd = this.built.stands.length ? new Crowd(this.scene, this.built.stands, this.player.team, this.crowdDensity, rnd) : null;
+    this.crowd = this.built.stands.length ? new Crowd(this.scene, this.built.stands, this.player.team, this.crowdDensity, rnd, this.def.look?.crowd) : null;
     for (const m of this.marshals) { m.active = 0; m.flag.visible = false; }
     this.incidentCD = new Map();
     this.battleT = 0;

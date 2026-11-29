@@ -151,6 +151,7 @@ export class Track {
         }
       }
       // Smooth the barrier line so walls do not jump
+      if (def.runMax) for (let i = 0; i < N; i++) if (type[i] !== SURF.PIT) run[i] = Math.min(run[i], def.runMax);
       const runS = smooth(run, 10);
       const barrier = new Float32Array(N);
       for (let i = 0; i < N; i++) barrier[i] = HW[i] + kw[i] + (type[i] === SURF.PIT && !open[i] ? 2.2 : runS[i]);

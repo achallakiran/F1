@@ -16,8 +16,9 @@ const hash = (a, b) => {
 const col = new THREE.Color();
 const SPONSORS = [0x1b3a8a, 0xd8262b, 0x15171a, 0x0e7c66, 0xf2c014, 0xf4f4f4, 0x6a2bd1];
 
-function runoffColor(type, i, c) {
+function runoffColor(type, i, c, look) {
   const chk = (Math.floor(i / 4) + c) & 1;
+  if (look?.runoff) return look.runoff(type, chk);
   switch (type) {
     case SURF.GRAVEL: return chk ? 0xd8c38c : 0xcfb982;
     case SURF.TARMAC: return chk ? 0x5b6066 : 0x575b61;
@@ -39,6 +40,7 @@ function buildRibbon(track) {
     const out = [];
     for (const s of [-1, 1]) {
       const sd = s > 0 ? track.right : track.left;
+      const L = track.def.look || {};   // optional per-track look (bonus modules)
       const hw = track.HW[i], kw = sd.kw[i], B = sd.barrier[i], type = sd.type[i];
       const yC = track.Y[i];
       const yE = track.surfaceY(i, s * hw);
@@ -46,31 +48,35 @@ function buildRibbon(track) {
       const pit = type === SURF.PIT;
       const open = pit && sd.open[i];
       const oval = track.def.style === 'oval';
-      const H = open ? 0.12 : pit ? 1.0 : oval && s > 0 ? 1.3 : 1.1;
+      const H = open ? 0.12 : pit ? (L.pitWallH ?? 1.0) : L.barrierH !== undefined ? L.barrierH : oval && s > 0 ? 1.3 : 1.1;
       const slopeW = pit ? 16 : track.def.style === 'street' ? 1.5 : 20;
       const yOut = pit ? yE - 0.08 : track.groundY;
       const block = Math.floor(i / STEP);
-      const asph = (c) => { const v = hash(block, c * 7 + s); return v < 0.33 ? 0x3d4046 : v < 0.66 ? 0x404349 : 0x393c41; };
-      const kerbC = kw > 0 ? ((block & 1) ? 0xd8262b : 0xf4f4f4) : 0x2b2d31;
+      const road = L.road || [0x3d4046, 0x404349, 0x393c41];
+      const asph = (c) => { const v = hash(block, c * 7 + s); return v < 0.33 ? road[0] : v < 0.66 ? road[1] : road[2]; };
+      const kerbs = L.kerb || [0xd8262b, 0xf4f4f4];
+      const kerbC = kw > 0 ? ((block & 1) ? kerbs[0] : kerbs[1]) : (L.edgeDark ?? 0x2b2d31);
       const sp = SPONSORS[Math.floor(block / 4 + (s > 0 ? 3 : 0)) % SPONSORS.length];
       const face = open ? 0xf4f4f4 : type === SURF.GRAVEL ? ((block & 1) ? 0x1c1d20 : 0xd8262b)
         : pit ? 0xcfd3d8 : oval && s > 0 ? ((block & 3) === 0 ? 0x1b3a8a : 0xe8eaee)
         : track.def.style === 'street' ? ((block % 6) === 0 ? 0xf4f4f4 : 0x2c2a6b) : sp;
-      const top = pit || (oval && s > 0) ? 0xb9bec4 : 0xf4f4f4;
+      let top = pit || (oval && s > 0) ? 0xb9bec4 : 0xf4f4f4;
+      let face2 = face;
+      if (L.barrier && !(pit && !open)) { face2 = L.barrier[0]; top = L.barrier[1]; }
       const slopeC = pit ? 0x45494f : track.def.theme.slope;
       // [d, y, colour of quad from this point to the next]
       const pts = [
         [0, yC, asph(0)],
         [hw * 0.35, null, asph(1)],
         [hw * 0.7, null, asph(2)],
-        [hw - 0.45, null, 0xf2f2f2],
-        [hw, yE, 0x1e2024],
+        [hw - 0.45, null, L.edgeLine ?? 0xf2f2f2],
+        [hw, yE, L.edgeDark ?? 0x1e2024],
         [hw, yE + kH, kerbC],
-        [hw + kw, yE + kH, 0x1e2024],
-        [hw + kw, yE - 0.08, runoffColor(type, i, s)],
-        [B, yE - 0.08, face],
+        [hw + kw, yE + kH, L.edgeDark ?? 0x1e2024],
+        [hw + kw, yE - 0.08, runoffColor(type, i, s, L)],
+        [B, yE - 0.08, face2],
         [B, yE + H, top],
-        [B + 0.5, yE + H, 0x8b9096],
+        [B + 0.5, yE + H, L.barrier && !(pit && !open) ? L.barrier[1] : 0x8b9096],
         [B + 0.5, yE - 0.08, slopeC],
         [B + 0.5 + slopeW, yOut, slopeC],
       ];
@@ -200,19 +206,21 @@ function buildStands(track) {
       const g = new VoxelGrid();
       const yEdge = track.surfaceY(i, s * track.HW[i]);
       const base = Math.max(2, Math.ceil(yEdge - track.groundY + 1.6));
-      const rows = 12;
+      const SL = track.def.look?.stand;
+      const rows = SL?.rows ?? 12;
       const topY = base + Math.floor(rows * 0.9) + 1;
       for (let a = -10; a < 10; a++) {
         for (let r = 0; r < rows; r++) {
           const h = base + Math.floor(r * 0.9);
-          for (let y = 0; y < h; y++) g.set(r, y, a, 0x9ea3aa);
-          g.set(r, h, a, (r + a) & 1 ? 0x2f3a52 : 0x34405a);
+          for (let y = 0; y < h; y++) g.set(r, y, a, SL ? ((y + a) % 4 === 0 ? SL.post : SL.frame) : 0x9ea3aa);
+          g.set(r, h, a, SL ? ((r + a) & 1 ? SL.seat[0] : SL.seat[1]) : (r + a) & 1 ? 0x2f3a52 : 0x34405a);
         }
-        for (let y = topY; y < topY + 4; y++) g.set(rows, y, a, 0x6c7178);   // back wall
-        g.box(0, rows + 1, topY + 4, topY + 4, a, a, 0xe8eaee);              // roof
-        if ((a + 10) % 5 === 0) g.box(0, 0, base + 1, topY + 3, a, a, 0x7a8088); // roof posts
+        if (SL && SL.roof === false) continue;
+        for (let y = topY; y < topY + 4; y++) g.set(rows, y, a, SL?.back ?? 0x6c7178);   // back wall
+        g.box(0, rows + 1, topY + 4, topY + 4, a, a, SL?.roofC ?? 0xe8eaee);              // roof
+        if ((a + 10) % 5 === 0) g.box(0, 0, base + 1, topY + 3, a, a, SL?.post ?? 0x7a8088); // roof posts
       }
-      g.box(0, 0, topY + 5, topY + 5, -10, 9, 0x1b3a8a);                    // roof edge band
+      if (!SL || SL.roof !== false) g.box(0, 0, topY + 5, topY + 5, -10, 9, SL?.band ?? 0x1b3a8a);                    // roof edge band
       const geo = g.toGeometry(1, [0, 0, 0], 0.02);
       const f = track.frame(i);
       const d = s * (sd.barrier[i] + 3);
@@ -296,6 +304,7 @@ function buildGarages(track, batch) {
     const y = track.surfaceY(i, s * track.HW[i]) - 0.08;
     const c = (dd) => [f.cx + f.rx * dd * s, f.cz + f.rz * dd * s];
     const team = TEAMS[t++ % TEAMS.length];
+    if (track.def.buildGarage) { track.def.buildGarage(batch, { c, rot, y, team, B, slot: t - 1 }); continue; }
     let [x, z] = c(B + 7);
     batch.at(x, y, z, 13.6, 7, 14, rot + Math.PI / 2, 0xd4d7dc);       // garage body
     [x, z] = c(B - 0.1);
@@ -393,7 +402,8 @@ function buildScenery(track, group) {
   group.add(ground);
 
   const rnd = (() => { let a = 1234567; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
-  if (track.def.style === 'street') buildTown(track, group, dist, rnd);
+  if (track.def.buildScenery) track.def.buildScenery(track, group, { dist, rnd, nearPit, BoxBatch, VoxelGrid, SURF, buildMountains: theme.mountains !== false });
+  else if (track.def.style === 'street') buildTown(track, group, dist, rnd);
   else {
   if (theme.sea) {
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(150, 5000), new THREE.MeshStandardMaterial({ color: 0xe6d29a, roughness: 1 }));
@@ -468,8 +478,9 @@ function buildScenery(track, group) {
     const x = cx + Math.cos(ang) * 2100, z = cz + Math.sin(ang) * 2100;
     if (x < seaEdge - 200) continue;
     const h = 90 + 140 * Math.abs(Math.sin(a * 0.7) * Math.cos(a * 0.23));
-    mts.at(x, track.groundY, z, 160, h, 160, ang, a & 1 ? 0x7f95a8 : 0x8aa0b2);
-    mts.at(x, track.groundY + h, z, 90, h * 0.35, 90, ang, 0xdfe8ef);
+    const MC = theme.mountainColors || [0x7f95a8, 0x8aa0b2, 0xdfe8ef];
+    mts.at(x, track.groundY, z, 160, h, 160, ang, a & 1 ? MC[0] : MC[1]);
+    mts.at(x, track.groundY + h, z, 90, h * 0.35, 90, ang, MC[2]);
   }
   group.add(mts.mesh(new THREE.MeshBasicMaterial({ fog: true })));
 
@@ -557,6 +568,8 @@ export function buildTrack(track) {
   const stands = buildStands(track);
   if (stands) group.add(stands.mesh);
   buildScenery(track, group);
+  // Bonus modules can add their own boundary visuals (physics barrier line is unchanged)
+  if (track.def.buildBoundary) track.def.buildBoundary(track, group, { BoxBatch, VoxelGrid, SURF });
 
   const sky = buildSky(track.def.theme);
   const ribbon = group.getObjectByName('ribbon');

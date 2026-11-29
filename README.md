@@ -4,7 +4,12 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 8, part 1 (build 0.9)
+## Status: Bonus stage (build 0.10)
+
+- Bonus track: Sonpur Village Run (3.14 km) through a big Indian village: earth-coloured road, terracotta-and-white kerbs, wooden picket fences, round mud huts with white motifs and thatch, tile-roof cottages, flat-roof houses with a cot on the roof, tin sheds, a temple by its pond, the great banyan at the hairpin, the bazaar and fair ground, fields to the hills, a canal, a mango orchard, the well and hand pump, cows, buffaloes and goats (decoration), villagers, and a mechanic's-yard pit lane. Birds, temple bells and a dhol at the finish.
+- It is a separate module in `bonus/village/`. To remove it: delete that folder and the import line in `src/main.js`.
+
+## Phase 8, part 1 (build 0.9)
 
 - New track: Porto Lumen Street Circuit (2.4 km harbour street circuit): walls close to the road, harbour with yachts, pastel town climbing the hill, the square at the top, downhill hairpin, a tunnel (darker, engine echo), harbour chicane, pool section and the last hairpin.
 - Best lap and best race time per track, saved; shown on the race setup screen. NEW BEST LAP banner.

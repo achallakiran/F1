@@ -71,15 +71,17 @@ export class SetupScene {
       const hw = t.HW[i], hwj = t.HW[j];
       const bank = Math.abs(t.BANK[i]) * 180 / Math.PI;
       // Road: banked sections glow orange, more bank = brighter
-      const road = bank > 3 ? new THREE.Color(0x3a3c42).lerp(new THREE.Color(0xff8a1a), Math.min(1, bank / 22)).getHex()
-        : ((i / 40) | 0) % 2 ? 0x3a3c42 : 0x40424a;
+      const R0 = def.look?.road?.[0] ?? 0x3a3c42, R1 = def.look?.road?.[1] ?? 0x40424a;
+      const road = bank > 3 ? new THREE.Color(R0).lerp(new THREE.Color(0xff8a1a), Math.min(1, bank / 22)).getHex()
+        : ((i / 40) | 0) % 2 ? R0 : R1;
       const startLine = i < step * 2;
       quad(P(i, -hw, 0.4), P(i, hw, 0.4), P(j, hwj, 0.4), P(j, -hwj, 0.4), startLine ? 0xffffff : road);
       // Kerbs (red/white) where the race has them
       for (const sd of [-1, 1]) {
         const side = sd > 0 ? t.right : t.left;
         const kw = Math.max(side.kw[i], 1.2);
-        const kc = side.kw[i] > 0 ? (((i / 6) | 0) % 2 ? 0xd0202e : 0xf4f1ea) : 0x5e8f48;
+        const KC = def.look?.kerb || [0xd0202e, 0xf4f1ea];
+        const kc = side.kw[i] > 0 ? (((i / 6) | 0) % 2 ? KC[0] : KC[1]) : 0x5e8f48;
         quad(P(i, sd * hw, 0.4), P(i, sd * (hw + kw), 0.3), P(j, sd * (hwj + kw), 0.3), P(j, sd * hwj, 0.4), kc);
         // Skirt down to the table: the diorama's "cut" edge
         const a = P(i, sd * (hw + kw), 0.3), b = P(j, sd * (hwj + kw), 0.3);
