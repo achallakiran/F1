@@ -64,10 +64,15 @@ export class PitRun {
     return this.laneD(r) + (this.exitD(r) - this.laneD(r)) * smooth((r - to - (exit - to) * 0.4) / ((exit - to) * 0.6));
   }
 
+  // Position on the path, interpolated between 1 m track samples so the
+  // car moves smoothly (no snapping to sample points).
   pose(r) {
-    const i = this.idx(r);
-    const [x, , z] = this.t.point(i, this.offset(r));
-    return [x, z, i];
+    const t = this.t, sp = r / t.spacing;
+    const i0 = Math.floor(sp), f = sp - i0;
+    const a = t.idx(i0), b = t.idx(i0 + 1);
+    const d = this.offset(r);
+    const pa = t.point(a, d), pb = t.point(b, d);
+    return [pa[0] + (pb[0] - pa[0]) * f, pa[2] + (pb[2] - pa[2]) * f, f < 0.5 ? a : b];
   }
 
   // Returns true when the car is handed back to normal driving
@@ -110,8 +115,15 @@ export class PitRun {
     // Write the pose into the physics state
     const p = this.car.physics;
     const [x, z, i] = this.pose(this.r);
-    const [x2, z2] = this.pose(this.r + 0.8);
-    p.heading = Math.atan2(-(x2 - x), -(z2 - z));
+    // Heading from points 2 m behind and ahead; while stopped keep the last one
+    if (this.phase !== 'stop') {
+      const [xa, za] = this.pose(this.r - 2), [xb, zb] = this.pose(this.r + 2);
+      const target = Math.atan2(-(xb - xa), -(zb - za));
+      let dh = target - p.heading;
+      while (dh > Math.PI) dh -= 2 * Math.PI;
+      while (dh < -Math.PI) dh += 2 * Math.PI;
+      p.heading += dh * Math.min(1, dt * 12);
+    }
     p.x = x; p.z = z; p.i = p.j = i;
     p.d = this.offset(this.r);
     const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading);

@@ -419,6 +419,8 @@ export class RaceScene {
   resolveContacts() {
     const t = this.track, L = t.length;
     const cs = this.cars.filter((c) => !c.retired && (!c.pit || c.pit.visible));
+    // Cars on the pit path are driven by the path: contact moves only the other car
+    for (const c of cs) c.physics.onRails = !!c.pit;
     for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
       const A = cs[a].physics, B = cs[b].physics;
       const dmgK = cs[a].isPlayer || cs[b].isPlayer ? 1 : 0.6;   // AI-vs-AI contact is gentler on parts
@@ -431,7 +433,8 @@ export class RaceScene {
       if (penD < penL * 0.55) {
         // Side by side: push apart sideways, bleed a little speed
         const s = Math.sign(dd) || 1;
-        this.nudge(A, -s * penD / 2); this.nudge(B, s * penD / 2);
+        const shareA = A.onRails ? 0 : B.onRails ? 1 : 0.5;
+        this.nudge(A, -s * penD * shareA); this.nudge(B, s * penD * (1 - shareA));
         A.vR = 0; B.vR = 0;
         this.scaleSpeed(A, 0.995); this.scaleSpeed(B, 0.995);
         A.hitWall = Math.max(A.hitWall, 0.35); B.hitWall = Math.max(B.hitWall, 0.35);
@@ -442,7 +445,8 @@ export class RaceScene {
         // Nose to tail: the car behind loses speed, the one ahead gets a shove
         const [rear, front] = ds > 0 ? [A, B] : [B, A];
         const fwdPush = penL;
-        rear.x -= -Math.sin(rear.heading) * fwdPush; rear.z -= -Math.cos(rear.heading) * fwdPush;
+        if (!rear.onRails) { rear.x -= -Math.sin(rear.heading) * fwdPush; rear.z -= -Math.cos(rear.heading) * fwdPush; }
+        else if (!front.onRails) { front.x += -Math.sin(front.heading) * fwdPush; front.z += -Math.cos(front.heading) * fwdPush; }
         if (rear.speed > front.speed) {
           const vr = rear.speed, vf = front.speed;
           this.setSpeed(rear, vf - 1 - rel * 0.2);
@@ -457,12 +461,13 @@ export class RaceScene {
       }
     }
   }
-  nudge(p, d) { p.x += -this.track.TZ[p.i] * d; p.z += this.track.TX[p.i] * d; }
+  nudge(p, d) { if (p.onRails) return; p.x += -this.track.TZ[p.i] * d; p.z += this.track.TX[p.i] * d; }
   setSpeed(p, v) {
+    if (p.onRails) return;
     const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading);
     p.vx = fx * Math.max(0, v); p.vz = fz * Math.max(0, v); p.speed = Math.max(0, v);
   }
-  scaleSpeed(p, k) { p.vx *= k; p.vz *= k; p.speed *= k; }
+  scaleSpeed(p, k) { if (p.onRails) return; p.vx *= k; p.vz *= k; p.speed *= k; }
 
   updateProgress() {
     const t = this.track, N = t.N, L = t.length;
