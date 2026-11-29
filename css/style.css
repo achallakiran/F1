@@ -468,3 +468,6 @@ svg { width: 1em; height: 1em; display: block; }
 .setup-panel .trackpick button { padding: 7px 16px; font-size: 16px; }
 .setup-panel .seg { height: 40px; }
 .portrait .setup-panel .trackpick { flex-direction: column; }
+/* five tracks: two columns of track buttons in portrait */
+.portrait .setup-panel .trackpick { display: grid; grid-template-columns: 1fr 1fr; }
+.portrait .setup-panel .trackpick button { padding: 6px 12px; font-size: 14px; }

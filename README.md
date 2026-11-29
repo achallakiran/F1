@@ -4,7 +4,13 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 8.5 phone performance (build 0.11)
+## Status: Phase 8.2 forest hill circuit (build 0.12)
+
+- New track: Pinecrest Ring (3.65 km, 17 corners, 24 m climb): start straight, climb through the esses to a blind crest, downhill esses, a steep 18° banked hairpin, back up, a long fast sweep, the dunes and a 15° banked last corner onto the straight.
+- The land rises and falls with the track (terraced voxel hills), pine forest with clearings, sand dunes, spectators standing on the slopes, four grandstands. Morning brings a close dawn mist.
+- Race setup lists five tracks; in portrait the track buttons are in two columns.
+
+## Phase 8.5 phone performance (build 0.11)
 
 - Graphics setting now AUTO (default) / QUALITY / PERFORMANCE. AUTO watches the frame rate in races and steps down (85% resolution → no shadows → 70% resolution) or back up; if a device settles low, the next race also uses lighter scenery.
 - PERFORMANCE: 70% resolution, no shadows, lighter scenery (fewer trees, simpler town and village props, lighter fields) and a smaller crowd.

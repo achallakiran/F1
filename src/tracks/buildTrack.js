@@ -30,6 +30,7 @@ function runoffColor(type, i, c, look) {
 // ---------- ribbon: road, kerbs, run-off, walls, embankments ----------
 function buildRibbon(track) {
   const { N } = track;
+  const outPt = (i, s, d) => [track.X[i] - track.TZ[i] * s * d, track.Z[i] + track.TX[i] * s * d];
   const pos = [], cols = [];
   const rows = [];
   const samples = [];
@@ -50,7 +51,7 @@ function buildRibbon(track) {
       const oval = track.def.style === 'oval';
       const H = open ? 0.12 : pit ? (L.pitWallH ?? 1.0) : L.barrierH !== undefined ? L.barrierH : oval && s > 0 ? 1.3 : 1.1;
       const slopeW = pit ? 16 : track.def.style === 'street' ? 1.5 : 20;
-      const yOut = pit ? yE - 0.08 : track.groundY;
+      const yOut = pit ? yE - 0.08 : track.def.theme.terrain ? Math.min(yE - 0.3, terrainField(track)(...outPt(i, s, B + 0.5 + slopeW))) : track.groundY;
       const block = Math.floor(i / STEP);
       const road = L.road || [0x3d4046, 0x404349, 0x393c41];
       const asph = (c) => { const v = hash(block, c * 7 + s); return v < 0.33 ? road[0] : v < 0.66 ? road[1] : road[2]; };
@@ -340,6 +341,30 @@ function buildGarages(track, batch) {
 }
 
 // ---------- scenery ----------
+// Height of the land around a track that asks for terrain (theme.terrain):
+// follows the nearby track height (inverse-distance weighted), easing down to
+// the base ground far away, so hill circuits sit in hills, not on embankments.
+export function terrainField(track) {
+  if (track._terrain) return track._terrain;
+  const pts = [];
+  for (let i = 0; i < track.N; i += 8) pts.push([track.X[i], track.Z[i], track.Y[i]]);
+  const base = track.groundY;
+  const f = (x, z) => {
+    let w = 0, s = 0, dmin = Infinity;
+    for (const [px, pz, py] of pts) {
+      const d2 = (px - x) ** 2 + (pz - z) ** 2;
+      dmin = Math.min(dmin, d2);
+      const k = 1 / (d2 * d2 + 1);
+      w += k; s += k * py;
+    }
+    const near = s / w - 0.9;
+    const t = Math.min(1, Math.max(0, (Math.sqrt(dmin) - 60) / 260));
+    return near + (base + 2 + 10 * noise2(x * 0.7, z * 0.7) - near) * t * t * (3 - 2 * t);
+  };
+  track._terrain = f;
+  return f;
+}
+
 function distanceField(track) {
   const pts = [];
   for (let i = 0; i < track.N; i += 6) pts.push([track.X[i], track.Z[i], Math.max(track.left.barrier[i], track.right.barrier[i])]);
@@ -404,6 +429,7 @@ function buildScenery(track, group, lite = false) {
   const rnd = (() => { let a = 1234567; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
   if (track.def.buildScenery) track.def.buildScenery(track, group, { dist, rnd, nearPit, BoxBatch, VoxelGrid, SURF, lite, buildMountains: theme.mountains !== false });
   else if (track.def.style === 'street') buildTown(track, group, dist, rnd, lite);
+  else if (theme.forest) buildForest(track, group, dist, rnd, lite, nearPit);
   else {
   if (theme.sea) {
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(150, 5000), new THREE.MeshStandardMaterial({ color: 0xe6d29a, roughness: 1 }));
@@ -724,4 +750,106 @@ function buildTown(track, group, dist, rnd, lite = false) {
     group.add(tm);
     group.add(lights.mesh(new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false })));
   }
+}
+
+// ---------- hill circuit: terraced land following the track, pine forest, dunes ----------
+// Pine as a few solid tiers (thousands of instances: keep it to ~7 boxes)
+function pineGeometry() {
+  const parts = [
+    [0.55, 3.2, 0.55, 0, 0x5a4030],
+    [5.4, 1.4, 5.4, 1.9, 0x24502c], [4.4, 1.4, 4.4, 3.3, 0x2c5c33], [3.4, 1.4, 3.4, 4.7, 0x24502c],
+    [2.4, 1.3, 2.4, 6.1, 0x2c5c33], [1.4, 1.2, 1.4, 7.4, 0x1f4627], [0.6, 0.8, 0.6, 8.6, 0x2c5c33],
+  ];
+  const pos = [], nor = [], col = [], idx = [];
+  const c = new THREE.Color();
+  for (const [w, h, d, y, hex] of parts) {
+    const g = new THREE.BoxGeometry(w, h, d); g.translate(0, y + h / 2, 0);
+    const P = g.attributes.position, N = g.attributes.normal, base = pos.length / 3;
+    c.setHex(hex);
+    for (let k = 0; k < P.count; k++) { pos.push(P.getX(k), P.getY(k), P.getZ(k)); nor.push(N.getX(k), N.getY(k), N.getZ(k)); col.push(c.r, c.g, c.b); }
+    for (const v of g.index.array) idx.push(v + base);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+function buildForest(track, group, dist, rnd, lite, nearPit) {
+  const theme = track.def.theme;
+  const H = terrainField(track);
+  const gy = track.groundY;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < track.N; i++) { minX = Math.min(minX, track.X[i]); maxX = Math.max(maxX, track.X[i]); minZ = Math.min(minZ, track.Z[i]); maxZ = Math.max(maxZ, track.Z[i]); }
+  // Stand keep-outs
+  const keep = [];
+  for (const st of track.def.stands || []) for (let m = st.at - st.len / 2 - 8; m <= st.at + st.len / 2 + 8; m += 8) {
+    const i = track.idx(Math.round(m / track.spacing));
+    const sd = st.side > 0 ? track.right : track.left;
+    keep.push(track.point(i, st.side * (sd.barrier[i] + 10)));
+  }
+  const blocked = (x, z, r) => keep.some(([kx, , kz]) => (kx - x) ** 2 + (kz - z) ** 2 < r * r);
+  const dune = (x, z, d) => d > 50 && noise2(x * 1.3 + 40, z * 1.3) > 0.2;
+
+  // Terraced land: 12 m columns, heights in 1 m steps
+  const land = new BoxBatch();
+  const cell = lite ? 16 : 12;
+  for (let x = minX - 420; x < maxX + 420; x += cell) for (let z = minZ - 420; z < maxZ + 420; z += cell) {
+    const d = dist(x, z);
+    if (d < 6) continue;
+    let h = H(x, z);
+    const isDune = dune(x, z, d);
+    if (isDune) h += 2 + 5 * Math.max(0, noise2(x * 2.1, z * 2.1) + 0.3);
+    h = d < 28 ? Math.floor(h - 0.4) : Math.round(h);   // stay under the embankment near the track
+    if (h < gy + 0.6) continue;
+    const v = hash(Math.floor(x / cell), Math.floor(z / cell));
+    const c = isDune ? (v < 0.5 ? theme.hills[0] : theme.hills[1]) : (v < 0.33 ? 0x5f8c3e : v < 0.66 ? 0x648f42 : 0x5a873b);
+    land.at(x, gy - 1, z, cell, h - (gy - 1), cell, 0, c);
+  }
+  const lm = land.mesh(new THREE.MeshStandardMaterial({ roughness: 1 }), false);
+  lm.receiveShadow = true;
+  group.add(lm);
+
+  // Pine forest on the land (not on dunes, not in front of the stands or the pits)
+  const spots = [];
+  let tries = 0;
+  const want = lite ? 550 : 1400;
+  while (spots.length < want && tries < 40000) {
+    tries++;
+    const x = minX - 380 + rnd() * (maxX - minX + 760), z = minZ - 380 + rnd() * (maxZ - minZ + 760);
+    const d = dist(x, z);
+    if (d < 6 || nearPit(x, z) || blocked(x, z, 18)) continue;
+    if (dune(x, z, d)) continue;
+    if (noise2(x * 0.5 + 9, z * 0.5) < -0.25 && d > 30) continue;   // clearings
+    spots.push([x, z, d < 15 ? H(x, z) : Math.round(H(x, z))]);
+  }
+  const pines = new THREE.InstancedMesh(pineGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), spots.length);
+  const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  spots.forEach(([x, z, y], k) => {
+    const sc = 0.75 + rnd() * 0.6;
+    q.setFromAxisAngle(up, Math.floor(rnd() * 4) * Math.PI / 2);
+    pines.setMatrixAt(k, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sc, sc * (0.9 + rnd() * 0.4), sc)));
+  });
+  group.add(pines);
+
+  // Spectators on the slopes: small groups standing on the land near the track
+  const fans = new BoxBatch();
+  const shirts = [0xd8262b, 0x1e9fe6, 0xf2c014, 0xf4f4f4, 0x1fd15a, 0xff7a12, 0x3a1fb8];
+  for (let i = 0; i < track.N; i += 40) {
+    if (rnd() < (lite ? 0.75 : 0.5)) continue;
+    const s = rnd() < 0.5 ? -1 : 1;
+    const sd = s > 0 ? track.right : track.left;
+    if (sd.type[i] === SURF.PIT) continue;
+    for (let k = 0; k < 8; k++) {
+      const [x, , z] = track.point(track.idx(i + k * 2), s * (sd.barrier[i] + 21 + rnd() * 4));
+      if (blocked(x, z, 6)) continue;
+      const y = Math.round(H(x, z));
+      fans.at(x, y, z, 0.45, 0.9, 0.3, 0, 0x2a2e38);
+      fans.at(x, y + 0.9, z, 0.5, 0.7, 0.32, 0, shirts[Math.floor(rnd() * shirts.length)]);
+      fans.at(x, y + 1.6, z, 0.3, 0.3, 0.3, 0, 0xd9a57a);
+    }
+  }
+  group.add(fans.mesh(new THREE.MeshStandardMaterial({ roughness: 0.9 })));
 }

@@ -84,11 +84,13 @@ export class Environment {
       const cm = R.built.clouds?.material;
       if (cm) { cm.color.copy(mix(T.lights ? 0x30364a : 0xffffff, 0x6d747c, c)); cm.opacity = 0.9 + c * 0.1; }
     }
-    const fogC = mix(T.fog ?? theme.fog, T.lights ? 0x0c1122 : grey, c * 0.7);
+    // Dawn mist on tracks that ask for it (theme.mist): close, pale fog in the morning
+    const mist = theme.mist && T === TIMES.morning ? 1 : 0;
+    const fogC = mix(mist ? 0xe6ebe6 : (T.fog ?? theme.fog), T.lights ? 0x0c1122 : grey, c * 0.7);
     R.scene.fog.color.copy(fogC);
     R.scene.background.copy(fogC);
-    R.scene.fog.near = 260 - this.rain * 160;
-    R.scene.fog.far = 2300 - this.rain * 1500;
+    R.scene.fog.near = (mist ? 40 : 260) - this.rain * (mist ? 20 : 160);
+    R.scene.fog.far = (mist ? 520 : 2300) - this.rain * (mist ? 200 : 1500);
     R.sun.color.setHex(T.sun);
     R.sun.intensity = T.sunI * (1 - c * 0.65);
     R.hemi.color.setHex(T.hemi[0]); R.hemi.groundColor.setHex(T.hemi[1]);
