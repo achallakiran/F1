@@ -4,7 +4,14 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 8.2 forest hill circuit (build 0.12)
+## Status: Phase 8.4 balance (build 0.13)
+
+- ADA Studios intro: the tap now starts the thunder and zap sounds on phones too (it listens for a click, like Voxel Bikes; a touch press alone does not unlock audio on iPhone).
+- Rivals overtake properly: a car that pulls out to pass now commits to the move instead of drifting back behind.
+- Rivals develop their cars as you upgrade (Medium up to +1.2%, Hard up to +2.5%), so Hard stays a fight with a full car. Difficulty also sets rival engine strength, so Easy/Medium/Hard differ on the oval too.
+- Upgrades are cheaper: 15 / 30 / 55 points (a full car is 500 points, about 11-20 races on Medium).
+
+## Phase 8.2 forest hill circuit (build 0.12)
 
 - New track: Pinecrest Ring (3.65 km, 17 corners, 24 m climb): start straight, climb through the esses to a blind crest, downhill esses, a steep 18° banked hairpin, back up, a long fast sweep, the dunes and a 15° banked last corner onto the straight.
 - The land rises and falls with the track (terraced voxel hills), pine forest with clearings, sand dunes, spectators standing on the slopes, four grandstands. Morning brings a close dawn mist.

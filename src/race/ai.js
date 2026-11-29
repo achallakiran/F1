@@ -3,9 +3,11 @@
 // aggression (how early it pulls out to pass) and start reaction.
 
 export const DIFFICULTY = {
-  easy:   { id: 'easy',   name: 'EASY',   pace: 0.86,  mistake: 0.10, react: [0.35, 0.9], aggression: 0.5 },
-  medium: { id: 'medium', name: 'MEDIUM', pace: 0.925, mistake: 0.05, react: [0.2, 0.55], aggression: 0.75 },
-  hard:   { id: 'hard',   name: 'HARD',   pace: 0.975, mistake: 0.02, react: [0.12, 0.32], aggression: 1 },
+  // power: engine strength (separates the levels on flat-out tracks like the oval)
+  // develop: how much rivals improve their cars as the player upgrades (at all 15 levels)
+  easy:   { id: 'easy',   name: 'EASY',   pace: 0.86,  power: 0.96, develop: 0,     mistake: 0.10, react: [0.35, 0.9], aggression: 0.5 },
+  medium: { id: 'medium', name: 'MEDIUM', pace: 0.925, power: 0.98, develop: 0.012, mistake: 0.05, react: [0.2, 0.55], aggression: 0.75 },
+  hard:   { id: 'hard',   name: 'HARD',   pace: 0.975, power: 1.0,  develop: 0.025, mistake: 0.02, react: [0.12, 0.32], aggression: 1 },
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -43,6 +45,8 @@ export class AIDriver {
     let laneTarget = 0;
     let vCap = Infinity;
     const myS = i * t.spacing;
+    // A pass in progress stays committed until it is done (or no longer possible)
+    if (this.passWho && (this.passWho.retired || R.raceTime > this.passUntil)) this.passWho = null;
     for (const o of R.cars) {
       if (o === e || o.retired || (o.pit && !o.pit.visible)) continue;
       let ds = o.physics.i * t.spacing - myS;
@@ -53,18 +57,26 @@ export class AIDriver {
       if (ds > 0 && ds < range) {
         const myPath = lineOff + this.lane;
         // Never drive into the back of a car while still moving out to pass it
-        if (Math.abs(od - p.d) < 2.2 && ds < (R.raceTime < 35 ? 24 : 18)) vCap = Math.min(vCap, Math.max(0, o.physics.speed) + Math.max(0, ds - 7) * 0.5);
+        if (Math.abs(od - p.d) < 2.1 && ds < (R.raceTime < 35 ? 24 : 12)) vCap = Math.min(vCap, Math.max(0, o.physics.speed) + Math.max(0, ds - 7) * 0.5);
         const width = o.pit ? 4.5 : 2.5;             // merging cars may still move across
-        if (Math.abs(od - myPath) < width) {
-          const left = od - (-hw + 1.2), right = (hw - 1.2) - od;
+        const left = od - (-hw + 1.2), right = (hw - 1.2) - od;
+        if (this.passWho === o) {
+          // keep the chosen side while there is room on it
+          const room = this.passSide > 0 ? right : left;
+          if (room > 2.6) laneTarget = od + this.passSide * 3.1 - lineOff;
+          else { this.passWho = null; vCap = Math.min(vCap, Math.max(0, o.physics.speed) + Math.max(0, ds - 13) * 0.45); }
+        } else if (Math.abs(od - myPath) < width) {
           const side = right > left ? 1 : -1;
           const room = Math.max(left, right);
           if ((closing > 1.5 * (1.2 - this.aggression) || ds < 14) && room > 3.2) {
             laneTarget = od + side * 3.1 - lineOff;
+            if (!this.passWho && !o.pit) { this.passWho = o; this.passSide = side; this.passUntil = R.raceTime + 6; }
           } else {
             vCap = Math.min(vCap, Math.max(0, o.physics.speed) + Math.max(0, ds - 13) * 0.45);
           }
         }
+      } else if (this.passWho === o && ds < -4) {
+        this.passWho = null;                          // pass complete
       } else if (ds > -7 && ds <= 0 && Math.abs(od - p.d) < 2.8) {
         // alongside: keep space
         const room = R.raceTime < 35 ? 3.4 : 2.8;      // opening lap: give more space
@@ -75,7 +87,7 @@ export class AIDriver {
     if (this.holdT > 0) { this.holdT -= dt; laneTarget = this.lane; }
     // Cool-down lap: move off the racing line so cars still racing can pass
     if (e.finished) laneTarget = Math.sign(lineOff || 1) * -1 * (hw - 1.6) - lineOff;
-    this.lane += (laneTarget - this.lane) * Math.min(1, dt * 1.6);
+    this.lane += (laneTarget - this.lane) * Math.min(1, dt * (this.passWho ? 3.2 : 1.6));   // decisive when passing
     const targetD = clamp(lineOff + this.lane, -hw + 1.1, hw - 1.1);
 
     // ---- steering toward a point ahead on the chosen line ----

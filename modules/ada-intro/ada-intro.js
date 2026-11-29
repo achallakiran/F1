@@ -232,11 +232,13 @@ export function playAdaIntro(opts = {}) {
       if (e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key)) return;
       done = true;
       e.preventDefault?.();
-      root.removeEventListener('pointerdown', tap);
+      root.removeEventListener('click', tap);
       window.removeEventListener('keydown', tap);
       go(true);
     };
-    root.addEventListener('pointerdown', tap);
+    // 'click' (not pointerdown): a touch pointerdown is not a user activation on
+    // phones, so audio started from it stays silent. Click and key presses are.
+    root.addEventListener('click', tap);
     window.addEventListener('keydown', tap);
   });
 }

@@ -7,7 +7,7 @@ export const PARTS = [
   { id: 'tyres',   name: 'TYRES',   icon: 'i-wheel', desc: '+1.2% grip, -10% wear' },
   { id: 'cooling', name: 'COOLING', icon: 'i-temp',  desc: 'Engine runs cooler' },
 ];
-export const COSTS = [20, 40, 70];          // price of level 1, 2, 3
+export const COSTS = [15, 30, 55];          // price of level 1, 2, 3 (full car: 500 points)
 export const MAX_LEVEL = 3;
 
 const KEY = 'vgp.upg';

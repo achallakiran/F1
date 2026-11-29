@@ -14,7 +14,7 @@ import { CarCondition, COMPOUND } from '../race/condition.js';
 import { PitRun, PitCrew, lineDistance } from '../race/pit.js';
 import { Environment } from '../world/environment.js';
 import { Crowd } from '../world/crowd.js';
-import { applyUpgrades } from '../race/upgrades.js';
+import { applyUpgrades, levels as upgradeLevels, MAX_LEVEL, PARTS } from '../race/upgrades.js';
 import { PRESETS, assistInput, buildLineGuide, buildBrakingBoards } from '../race/assists.js';
 
 const tmpM = new THREE.Matrix4();
@@ -177,6 +177,10 @@ export class RaceScene {
     const rating = (t) => t.stats.power + t.stats.aero + t.stats.grip + rnd() * 3;
     const ai = this.cars.filter((c) => !c.isPlayer).sort((a, b) => rating(b.team) - rating(a.team));
     const order = ai.slice(0, 5).concat([this.player], ai.slice(5));
+    // Rivals develop their cars as the player upgrades (Medium and Hard)
+    const upgTotal = Object.values(upgradeLevels()).reduce((a, b) => a + b, 0);
+    const dev = 1 + (this.difficulty.develop || 0) * upgTotal / (MAX_LEVEL * PARTS.length);
+    this.rivalDevelopment = dev;
     order.forEach((c, slot) => {
       c.slot = slot;
       c.physics.reset(slot);
@@ -184,8 +188,9 @@ export class RaceScene {
       const st = c.team.stats;
       c.physics.perf = c.isPlayer
         ? { power: 0.97 + st.power * 0.006, grip: 0.98 + st.grip * 0.004 }
-        : { power: 0.96 + st.power * 0.008, grip: 1.0 };
+        : { power: (0.96 + st.power * 0.008) * (this.difficulty.power ?? 1) * dev, grip: dev };
       c.ai = c.isPlayer ? null : new AIDriver(c, this, this.difficulty, rnd);
+      if (c.ai) c.ai.pace *= dev;
       // Strategy: start tyre and planned stop lap (AI); player uses the garage choice
       c.plan = c.isPlayer ? { compound: this.startCompound, stopLap: null } : this.aiPlan(rnd);
       if (!c.isPlayer && this.env.wetness > 0.25) c.plan = { compound: this.env.wetness > 0.6 ? 'wet' : 'inter', stopLap: null };
