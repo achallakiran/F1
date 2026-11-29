@@ -4,7 +4,14 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 6.5 + Phase 7 start (build 0.7)
+## Status: Phase 7 (build 0.8)
+
+- Upgrades: earn points in races (championship points + 5 for finishing, ×1 / ×1.5 / ×2 for Easy / Medium / Hard rivals) and spend them on engine, aero, brakes, tyres and cooling (3 levels each). The car rises on a lift in the garage while you shop.
+- Race setup screen: the circuit as a turning tabletop diorama (banked sections glow orange, pit lane in green) with lap length, corners, max bank and climb, plus track, laps, rivals, assists, tyre, sky and time.
+- Podium after each race: top three cars and drivers on the steps, trophy, confetti, with the results beside it.
+- Flow: intro → title → garage (upgrades) → race setup → race → podium.
+
+## Phase 6.5 + Phase 7 start (build 0.7)
 
 - Game opens with the ADA Studios intro, then a title screen: your car cruising down the pit straight past a waving crowd. Menu: Quick Race, Garage & race setup, Settings.
 - The ADA Studios intro is a separate reusable module in `modules/ada-intro/` (see its README); other games can load it from this site.

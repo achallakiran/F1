@@ -14,6 +14,7 @@ import { CarCondition, COMPOUND } from '../race/condition.js';
 import { PitRun, PitCrew, lineDistance } from '../race/pit.js';
 import { Environment } from '../world/environment.js';
 import { Crowd } from '../world/crowd.js';
+import { applyUpgrades } from '../race/upgrades.js';
 import { PRESETS, assistInput, buildLineGuide, buildBrakingBoards } from '../race/assists.js';
 
 const tmpM = new THREE.Matrix4();
@@ -190,6 +191,7 @@ export class RaceScene {
       if (!c.isPlayer && this.env.wetness > 0.25) c.plan = { compound: this.env.wetness > 0.6 ? 'wet' : 'inter', stopLap: null };
       c.cond = new CarCondition(c.plan.compound, this.laps, this.track.length, c.team.stats.reliability, rnd);
       c.physics.mods = c.cond.mods;
+      if (c.isPlayer) this.upgrades = applyUpgrades(c);
       c.model.setCompound(c.plan.compound);
       c.model.repair(); c.model.setPuncture(-1); c.model.setWheelsVisible(true); c.model.lift(0);
       if (c.crew) { c.crew.dispose(); c.crew = null; }

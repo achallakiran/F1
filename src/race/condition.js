@@ -80,7 +80,7 @@ export class CarCondition {
       // Overheated tyres wear faster; rain tyres on a dry track cook quickly
       if (this.temp[w] > 115) f += (this.temp[w] - 115) / 20;
       if (C.rain && this.wet < 0.25) f += (0.25 - this.wet) * 8;
-      this.wear[w] = clamp(this.wear[w] + base * f, 0, 1);
+      this.wear[w] = clamp(this.wear[w] + base * f * (this.wearMul || 1), 0, 1);
       let target = 55 + v * 0.55 + (FRONT[w] ? p.slip * 60 + p.lockup * 50 : p.drift * 80) + p.lateralG * 8;
       target -= this.wet * 30;                      // water cools the tyres
       if (C.rain && this.wet < 0.25) target += 35;  // rain tyres overheat in the dry
@@ -91,7 +91,7 @@ export class CarCondition {
     this.fuel = Math.max(0, this.fuel - (ds / 1000) * FUEL_PER_KM * (0.6 + 0.4 * p.input.throttle) * (1 + 0.08 * p.tow));
 
     // ---- engine temperature ----
-    const target = 92 + 24 * p.tow + 18 * p.dirty + (p.rpm > 11800 ? 8 : 0) - Math.min(10, v * 0.08);
+    const target = 92 + (24 * p.tow + 18 * p.dirty + (p.rpm > 11800 ? 8 : 0)) / (this.coolMul || 1) - Math.min(10, v * 0.08) * (this.coolMul || 1);
     this.engineT += (target - this.engineT) * Math.min(1, dt * 0.12);
     if (this.engineT > 122) {
       this.overheatT += dt;

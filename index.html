@@ -102,10 +102,11 @@
       <nav class="pit-board" aria-label="Main menu">
         <button id="tRace" class="pit-button"><span>01</span> Quick Race <small id="tRaceInfo"></small></button>
         <button id="tGarage" class="pit-button"><span>02</span> Garage <small>&amp; race setup</small></button>
-        <button id="tSettings" class="pit-button"><span>03</span> Settings</button>
+        <button id="tUpgrades" class="pit-button"><span>03</span> Upgrades <small id="tUpgInfo"></small></button>
+        <button id="tSettings" class="pit-button"><span>04</span> Settings</button>
       </nav>
       <div class="t-points"><b id="tPoints">0</b> PTS</div>
-      <div class="t-build">BUILD 0.7</div>
+      <div class="t-build">BUILD 0.8</div>
       <div class="t-settings hidden" id="tSetPanel">
         <div class="eyebrow">SETTINGS</div>
         <button id="sSound" class="pit-button">Sound <small id="sSoundV"></small></button>
@@ -115,10 +116,32 @@
         <button id="sClose" class="pit-button close"><span>✕</span> Close</button>
       </div>
     </div>
+    <div id="setup" class="hidden">
+      <div class="topbar">
+        <button class="chip crumb homebtn" id="setupBack" aria-label="Back to garage"><svg><use href="#i-prev"/></svg><span>GARAGE</span><b>RACE SETUP</b></button>
+      </div>
+      <div class="setup-info">
+        <b id="suName">TRACK</b><small id="suSub"></small>
+        <div class="sustats" id="suStats"></div>
+        <div class="sulegend"><i class="lg-bank"></i>BANKING <i class="lg-pit"></i>PIT LANE <i class="lg-start"></i>START</div>
+      </div>
+      <div class="setup-panel">
+        <div class="trackpick" id="trackPick"></div>
+        <div class="racepick">
+          <div class="seg" id="lapPick"><label>LAPS</label></div>
+          <div class="seg" id="diffPick"><label>RIVALS</label></div>
+          <div class="seg" id="assistPick"><label>ASSISTS</label></div>
+          <div class="seg" id="tyrePick"><label>TYRE</label></div>
+          <div class="seg" id="weatherPick"><label>SKY</label></div>
+          <div class="seg" id="timePick"><label>TIME</label></div>
+        </div>
+        <button class="drive" id="startBtn"><span>RACE</span><svg><use href="#i-go"/></svg></button>
+      </div>
+    </div>
     <div id="hud" class="hidden">
       <div class="topbar">
         <button class="chip crumb homebtn" id="homeBtn" aria-label="Title screen"><svg><use href="#i-home"/></svg><span>MENU</span><b>GARAGE</b></button>
-        <div class="chip build">BUILD 0.7 · PHASE 7</div>
+        <div class="chip build">BUILD 0.8 · PHASE 7</div>
       </div>
 
       <div class="teamcard">
@@ -135,22 +158,19 @@
 
       <div class="bottombar">
         <div class="chips" id="chips"></div>
+        <button class="cam upg" id="upgBtn" aria-label="Upgrades"><svg class="ico"><use href="#i-wing"/></svg><span>UPGRADES</span></button>
         <button class="cam" id="cam" aria-label="Change view"><svg class="ico"><use href="#i-cam"/></svg><span id="camName">HERO</span></button>
       </div>
 
       <div class="launch">
-        <div class="racepick">
-          <div class="seg" id="lapPick"><label>LAPS</label></div>
-          <div class="seg" id="diffPick"><label>RIVALS</label></div>
-          <div class="seg" id="assistPick"><label>ASSISTS</label></div>
-          <div class="seg" id="tyrePick"><label>TYRE</label></div>
-          <div class="seg" id="weatherPick"><label>SKY</label></div>
-          <div class="seg" id="timePick"><label>TIME</label></div>
-        </div>
-        <div class="trackpick" id="trackPick"></div>
-        <button class="drive" id="driveBtn"><span>RACE</span><svg><use href="#i-go"/></svg></button>
+        <button class="drive" id="driveBtn"><span>SETUP</span><svg><use href="#i-go"/></svg></button>
       </div>
 
+      <div class="upgpanel hidden" id="upgPanel">
+        <div class="upghead"><b>UPGRADES</b><span><b id="upgPts">0</b> PTS</span><button id="upgClose" aria-label="Close">✕</button></div>
+        <div id="upgList"></div>
+        <div class="upgfoot">Earn points in races: more for a better finish and stronger rivals.</div>
+      </div>
       <div class="hint" id="hint">DRAG TO ORBIT</div>
     </div>
 

@@ -23,6 +23,7 @@ export class CarPhysics {
   constructor(track) {
     this.track = track;
     this.tune = { vmax: 93, accel: 13.5, brake: 38, downforce: 0.0032, steerMax: 0.32 };
+    this.fadeResist = 0;
     this.assist = ASSIST.medium;
     this.perf = { power: 1, grip: 1 };   // team / difficulty / upgrade multipliers
     this.tow = 0;                        // slipstream 0..1 (set by the race each frame)
@@ -106,7 +107,7 @@ export class CarPhysics {
       if (this.gearStuck && vF > GEAR_TOP[this.gear] * 0.99) a = Math.min(a, 0);
     }
     if (input.brake > 0) {
-      const fade = this.brakeHeat > 0.85 ? 0.78 : 1;
+      const fade = this.brakeHeat > 0.85 ? 0.78 + (this.fadeResist || 0) : 1;
       if (vF > 0.5) a -= input.brake * tune.brake * fade * M.brake * Math.min(1, grip / 1.3);
       else a -= input.brake * 6;
     }

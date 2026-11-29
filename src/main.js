@@ -12,6 +12,9 @@ import { TIMES, WEATHER } from './world/environment.js';
 import { TitleScene } from './scenes/title.js';
 import { playAdaIntro } from '../modules/ada-intro/ada-intro.js';
 import { PRESETS } from './race/assists.js';
+import { SetupScene } from './scenes/setup.js';
+import { PodiumScene } from './scenes/podium.js';
+import { PARTS, MAX_LEVEL, levels as upgLevels, nextCost, buy as buyUpgrade, points as upgPoints, racePoints } from './race/upgrades.js';
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('view');
@@ -45,11 +48,15 @@ sound.enabled = store.get('vgp.sound', 'on') !== 'off';
 if (!DIFFICULTY[diffId]) diffId = 'medium';
 
 const title = new TitleScene(renderer);
+const setupScene = new SetupScene(renderer);
+const podium = new PodiumScene(renderer);
 title.setTeam(TEAMS[0]);
 const viewport = new Viewport(stage, renderer, (vp) => {
   const { w, h } = vp.size;
   garage.setOrientation(vp.orientation, w, h);
   title.setOrientation(vp.orientation, w, h);
+  setupScene.setOrientation(vp.orientation, w, h);
+  podium.setOrientation(vp.orientation, w, h);
   race?.setOrientation(vp.orientation, w, h);
 });
 
@@ -135,6 +142,7 @@ function syncPicks() {
   [...pick.children].forEach((c, i) => c.classList.toggle('on', i === trackIndex));
   $('lapPick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === laps));
   $('diffPick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === diffId));
+  updateSetupInfo();
   const preset = store.get('vgp.assists', 'standard');
   $('assistPick').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === preset));
 }
@@ -143,14 +151,19 @@ syncPicks();
 $('prev').onclick = () => showTeam(garage.next(-1));
 $('next').onclick = () => showTeam(garage.next(1));
 $('cam').onclick = () => { $('camName').textContent = garage.cyclePreset(); };
-$('driveBtn').onclick = () => { sound.unlock(); startRace(); };
+$('driveBtn').onclick = () => { sound.unlock(); openSetup(); };
+$('startBtn').onclick = () => { sound.unlock(); startRace(); };
+$('setupBack').onclick = () => toGarage();
 
 window.addEventListener('keydown', (e) => {
   if (mode === 'garage') {
     if (e.key === 'ArrowLeft') showTeam(garage.next(-1));
     if (e.key === 'ArrowRight') showTeam(garage.next(1));
     if (e.key === 'c' || e.key === 'C') $('camName').textContent = garage.cyclePreset();
+    if (e.key === 'Enter') openSetup();
+  } else if (mode === 'setup') {
     if (e.key === 'Enter') startRace();
+    if (e.key === 'Escape') toGarage();
   } else if (mode === 'race') {
     if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') togglePause();
     if (e.key === 'r' || e.key === 'R') race.physics.recover();
@@ -239,9 +252,14 @@ function ensureRace() {
 function startRace() {
   skipIntro();
   $('title').classList.add('hidden');
+  $('setup').classList.add('hidden');
+  $('dhud').classList.remove('podium');
+  showUpgrades(false);
+  if (race) race.awarded = undefined;
   ensureRace();
   clearTimeout(resultsTimer);
   const def = TRACKS[trackIndex];
+  race.awarded = undefined;
   race.load(def, TEAMS[garage.index], { laps, difficulty: diffId, compound: tyreId, weather: weatherId, time: timeId, quality });
   $('yflag').classList.remove('show');
   $('pitBoard').classList.add('hidden');
@@ -341,8 +359,10 @@ const toGarage = () => {
   sound.silence();
   setPaused(false);
   skipIntro();
+  $('dhud').classList.remove('podium');
   mode = 'garage';
   $('title').classList.add('hidden');
+  $('setup').classList.add('hidden');
   $('dhud').classList.add('hidden');
   $('results').classList.add('hidden');
   $('hud').classList.remove('hidden');
@@ -370,12 +390,19 @@ function showResults() {
       <span class="b">${fmt(r.best)}</span><span class="pts">${r.points ? '+' + r.points : ''}</span>
       <span class="st">${r.tyres}${r.stops ? ` · ${r.stops} STOP${r.stops > 1 ? 'S' : ''}` : ''}</span></div>`;
   }).join('');
-  const earned = me.points;
-  const total = (+store.get('vgp.points', 0) || 0) + earned;
-  store.set('vgp.points', total);
+  const earned = race.awarded ?? racePoints(me.points, !me.retired && me.finished !== false, race.difficulty.id);
+  const total = (+store.get('vgp.points', 0) || 0) + (race.awarded === undefined ? earned : 0);
+  if (race.awarded === undefined) { store.set('vgp.points', total); race.awarded = earned; }
   $('resPoints').textContent = `+${earned} UPGRADE POINTS · ${total} TOTAL`;
   $('banner').className = 'banner';
   $('results').classList.remove('hidden');
+  // Podium: top three cars and drivers behind the results
+  podium.setup(rows.filter((r) => !r.retired).slice(0, 3).map((r) => r.team));
+  race.paused = true;
+  sound.silence();
+  sound.cheer?.();
+  mode = 'podium';
+  $('dhud').classList.add('podium');
 }
 
 // ---- minimap ----
@@ -535,6 +562,12 @@ function frame() {
   } else if (mode === 'title') {
     title.update(dt);
     title.render();
+  } else if (mode === 'podium') {
+    podium.update(dt);
+    podium.render();
+  } else if (mode === 'setup') {
+    setupScene.update(dt);
+    setupScene.render();
   } else if (mode === 'garage') {
     garage.update(dt);
     garage.render();
@@ -587,6 +620,7 @@ function showTitle() {
   $('title').classList.remove('hidden');
   $('tSetPanel').classList.add('hidden');
   $('tPoints').textContent = (+store.get('vgp.points', 0) || 0).toLocaleString();
+  const lv = upgLevels(); $('tUpgInfo').textContent = `${Object.values(lv).reduce((a, b) => a + b, 0)}/${PARTS.length * MAX_LEVEL}`;
   $('tRaceInfo').textContent = `${TRACKS[trackIndex].name || ''} · ${laps} laps`.replace(/^ · /, '');
 }
 function syncTitleSettings() {
@@ -619,3 +653,51 @@ if (new URLSearchParams(location.search).has('nointro')) showTitle();
 else playAdaIntro({ sound: sound.enabled, onTap: () => sound.unlock(), onComplete: () => { if (mode === 'intro') showTitle(); } });
 window.__app.showTitle = showTitle;
 window.__app.skipIntro = skipIntro;
+
+// ---------------- Race setup ----------------
+function updateSetupInfo() {
+  if (typeof setupScene === 'undefined') return;
+  const def = TRACKS[trackIndex];
+  const info = setupScene.build(def);
+  $('suName').textContent = def.name;
+  $('suSub').textContent = def.subtitle;
+  const stat = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  $('suStats').innerHTML = stat(`${(info.length / 1000).toFixed(2)} km`, 'LAP') + stat(info.corners, 'CORNERS')
+    + stat(`${info.maxBank.toFixed(0)}°`, 'MAX BANK') + stat(`${info.climb.toFixed(0)} m`, 'CLIMB');
+}
+function openSetup() {
+  skipIntro();
+  showUpgrades(false);
+  mode = 'setup';
+  updateSetupInfo();
+  $('hud').classList.add('hidden');
+  $('title').classList.add('hidden');
+  $('setup').classList.remove('hidden');
+}
+
+// ---------------- Upgrades ----------------
+function renderUpgrades(flash) {
+  const lv = upgLevels(), pts = upgPoints();
+  $('upgPts').textContent = pts.toLocaleString();
+  $('upgList').innerHTML = PARTS.map((p) => {
+    const l = lv[p.id], cost = nextCost(p.id);
+    const btn = cost === null ? '<button class="max" disabled>MAX</button>'
+      : `<button data-buy="${p.id}" ${pts < cost ? 'disabled' : ''}>${cost} PTS</button>`;
+    return `<div class="uprow${flash === p.id ? ' bought' : ''}"><svg><use href="#${p.icon}"/></svg>
+      <div class="nm"><b>${p.name}</b><small>${p.desc}</small>
+      <div class="pips">${Array.from({ length: MAX_LEVEL }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div></div>${btn}</div>`;
+  }).join('');
+  $('upgList').querySelectorAll('[data-buy]').forEach((b) => {
+    b.onclick = () => { if (buyUpgrade(b.dataset.buy)) { sound.ready && sound.wheelGun?.(); renderUpgrades(b.dataset.buy); } };
+  });
+}
+function showUpgrades(on) {
+  $('upgPanel').classList.toggle('hidden', !on);
+  garage.setLift(on);
+  if (on) { renderUpgrades(); $('hint').style.opacity = 0; }
+}
+$('upgBtn').onclick = () => showUpgrades($('upgPanel').classList.contains('hidden'));
+$('upgClose').onclick = () => showUpgrades(false);
+$('tUpgrades').onclick = () => { toGarage(); showTeam(TEAMS[garage.index]); showUpgrades(true); };
+window.__app.openSetup = openSetup;
+window.__app.showUpgrades = showUpgrades;

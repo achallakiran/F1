@@ -181,6 +181,19 @@ export class GarageScene {
 
   next(d) { return this.setTeam(this.index + d); }
 
+  // Upgrade lift: four hydraulic posts raise the car off the turntable
+  setLift(on) {
+    this.liftTarget = on ? 1 : 0;
+    if (!this.liftRig) {
+      const g = new VoxelGrid();
+      for (const [x, z] of [[-11, -16], [10, -16], [-11, 15], [10, 15]]) for (let y = 0; y < 16; y++) g.set(x, y, z, y % 4 === 0 ? 0xf2c014 : 0x8a8f98);
+      for (let z = -18; z <= 17; z++) for (const x of [-11, -10, 9, 10]) g.set(x, 16, z, 0x2d3036);
+      this.liftRig = g.toMesh(this.mat, 0.1, [0, 0, 0]);
+      this.liftRig.scale.y = 0.001;
+      this.table.add(this.liftRig);
+    }
+  }
+
   cyclePreset() {
     const presets = [
       { yaw: -0.7, pitch: 0.28, name: 'HERO' },
@@ -226,7 +239,11 @@ export class GarageScene {
       const t = this.drop;
       this.car.root.position.y = 0.2 + t * t * 2.5;
     }
-    this.car.update(this.time * 2.5, Math.sin(this.time * 0.8) * 0.25, true, this.time);
+    this.lift = (this.lift || 0) + ((this.liftTarget || 0) - (this.lift || 0)) * Math.min(1, dt * 3);
+    if (this.drop === 0) this.car.root.position.y = 0.2 + this.lift * 1.0;
+    if (this.liftRig) { this.liftRig.scale.y = Math.max(0.001, this.lift * 0.75); this.liftRig.visible = this.lift > 0.02; }
+    if (this.lift > 0.02) this.car.update(this.time * 9, 0, false, this.time);
+    else this.car.update(this.time * 2.5, Math.sin(this.time * 0.8) * 0.25, true, this.time);
 
     const ty = 0.55;
     const c = this.camera;
