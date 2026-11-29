@@ -5,6 +5,7 @@ import { DriveScene } from './scenes/drive.js';
 import { TEAMS } from './cars/teams.js';
 import { TRACKS } from './tracks/defs.js';
 import { Input } from './ui/input.js';
+import { SpeedLines } from './fx/effects.js';
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('view');
@@ -78,6 +79,7 @@ window.addEventListener('keydown', (e) => {
   } else {
     if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') togglePause();
     if (e.key === 'r' || e.key === 'R') drive.physics.recover();
+    if (e.key === 'c' || e.key === 'C') showCamToast(drive.cycleCamera().name);
   }
 });
 
@@ -132,6 +134,8 @@ function startDrive() {
   mode = 'drive';
   $('hud').classList.add('hidden');
   $('dhud').classList.remove('hidden');
+  $('assistName').textContent = drive.physics.assist.name;
+  showCamToast(drive.cameraMode.name);
   setPaused(false);
 }
 
@@ -141,6 +145,16 @@ function setPaused(p) {
   $('pauseMenu').classList.toggle('hidden', !p);
 }
 const togglePause = () => setPaused(!drive.paused);
+let toastTimer = 0;
+function showCamToast(name) {
+  const el = $('camToast');
+  el.textContent = name;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1100);
+}
+$('camBtn').onclick = () => showCamToast(drive.cycleCamera().name);
+$('pmAssist').onclick = () => { $('assistName').textContent = drive.cycleAssist().name; };
 $('pauseBtn').onclick = togglePause;
 $('pmResume').onclick = () => setPaused(false);
 $('pmRestart').onclick = () => { drive.restart(); $('lapNo').textContent = 'LAP –'; setPaused(false); };
@@ -153,9 +167,12 @@ $('pmGarage').onclick = () => {
   $('hud').classList.remove('hidden');
 };
 
+const speedLines = new SpeedLines($('speedLines'));
 function updateDriveHud() {
   const p = drive.physics, L = drive.lap;
   $('spd').textContent = Math.round(Math.abs(p.speed) * 3.6);
+  $('gear').textContent = p.speed < -0.5 ? 'R' : p.speed < 0.5 && p.input.throttle === 0 ? 'N' : p.gear;
+  $('revs').style.width = `${Math.max(0, Math.min(1, (p.rpm - 4000) / 8500)) * 100}%`;
   $('lapTime').textContent = L.started ? fmt(drive.time - L.start) : '0:00.000';
   const bank = Math.abs(drive.track.BANK[p.i]) * 180 / Math.PI;
   const chip = $('bankChip');
@@ -175,6 +192,10 @@ function frame() {
     drive.update(dt, input.read());
     hudTick += dt;
     if (hudTick > 0.05) { hudTick = 0; updateDriveHud(); }
+    const kmh = Math.max(0, drive.physics.speed) * 3.6;
+    const amt = drive.paused || drive.cameraMode.id === 'top' || drive.cameraMode.id === 'tv' ? 0 : Math.max(0, (kmh - 210) / 110) * 0.9;
+    const { w, h } = viewport.size;
+    speedLines.draw(Math.min(0.9, amt), w, h);
     drive.render();
   }
   requestAnimationFrame(frame);

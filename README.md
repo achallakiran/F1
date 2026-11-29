@@ -4,7 +4,15 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 2 (track engine + test drive)
+## Status: Phase 3 (driving, cameras, icon HUD)
+- Icon-only race controls (steer, brake, throttle, pause, camera) in one SVG style; icons in pause menu and garage.
+- Five camera views via the camera icon: chase, high chase, cockpit (onboard), TV trackside towers, top-down. Choice is remembered.
+- Driving: automatic 8-speed gearbox with gear + rev readout, weight transfer (trail braking), catchable oversteer, kerb strikes, steering assist Low / Medium / High.
+- Effects: speed lines, camera shake, voxel tyre smoke, skid marks, gravel and grass spray, sparks, brake glow.
+
+Keys: C = change camera.
+
+## Phase 2 (track engine + test drive)
 - Track engine: closed spline with per-point width, elevation and banking, sampled every 1 m. One table drives visuals and physics.
 - Generated voxel circuits: road, kerbs, gravel/grass/tarmac run-off, sponsor walls, start gantry with lights, grid boxes, pit lane with team garages, grandstands, dunes, trees, sea, clouds.
 - Kestrel Bay Circuit (3.5 km seaside road course, banked sweeper and final corner, crest) and Halo Speedbowl (2.4 km tri-oval, 28° / 15° banking).

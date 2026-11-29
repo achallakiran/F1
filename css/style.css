@@ -122,15 +122,21 @@ html, body {
   clip-path: polygon(22px 0, 100% 0, 100% 100%, 0 100%);
 }
 .drive span { font-size: 44px; font-weight: 800; font-style: italic; letter-spacing: .04em; }
-.drive i { font-style: normal; font-size: 15px; font-weight: 700; letter-spacing: .2em; }
 .drive:active { filter: brightness(1.2); }
 .portrait .launch { bottom: 300px; }
 .portrait .teamcard { bottom: 150px; }
+
+/* SVG icons */
+svg { width: 1em; height: 1em; display: block; }
+.nav svg { width: 34px; height: 34px; margin: 0 auto; }
+.cam svg.ico { width: 26px; height: 26px; color: var(--accent); }
+.drive svg { width: 34px; height: 34px; align-self: center; }
 
 /* ---------- Drive HUD: only controls, pause and transparent readouts ---------- */
 .hidden { display: none !important; }
 #dhud { position: absolute; inset: 0; pointer-events: none; font-family: 'Saira Condensed', 'Arial Narrow', sans-serif; }
 #dhud button { pointer-events: auto; font-family: inherit; }
+#speedLines { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .laps { position: absolute; left: 20px; top: 18px; padding: 8px 18px 10px 14px; background: rgba(8,10,14,.38);
   border-left: 4px solid var(--team); clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); min-width: 250px; }
 .lapno { display: flex; gap: 12px; align-items: baseline; font-size: 18px; letter-spacing: .16em; }
@@ -138,37 +144,64 @@ html, body {
 .laptime { font-family: 'JetBrains Mono', monospace; font-size: 34px; font-weight: 700; line-height: 1.1; }
 .lapsub { display: flex; gap: 18px; font-size: 13px; letter-spacing: .14em; color: rgba(255,255,255,.7); }
 .lapsub b { font-family: 'JetBrains Mono', monospace; color: #fff; letter-spacing: 0; }
-.pause { position: absolute; right: 20px; top: 18px; width: 58px; height: 58px; border: 0; background: rgba(8,10,14,.4);
-  display: flex; align-items: center; justify-content: center; gap: 8px; clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px); }
-.pause i { width: 8px; height: 24px; background: #fff; display: block; }
-.bankchip { position: absolute; right: 92px; top: 30px; font-size: 14px; letter-spacing: .2em; color: rgba(255,255,255,.75);
-  background: rgba(8,10,14,.3); padding: 6px 12px; transition: opacity .3s; }
+
+.topright { position: absolute; right: 20px; top: 18px; display: flex; gap: 10px; align-items: center; }
+.hudbtn { width: 58px; height: 58px; border: 0; color: #fff; background: rgba(8,10,14,.4); padding: 0;
+  display: flex; align-items: center; justify-content: center; clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px); }
+.hudbtn svg { width: 30px; height: 30px; }
+.hudbtn:active { background: var(--team); }
+#camBtn { width: 48px; height: 48px; }
+#camBtn svg { width: 24px; height: 24px; }
+.bankchip { font-size: 14px; letter-spacing: .2em; color: rgba(255,255,255,.75); background: rgba(8,10,14,.3);
+  padding: 6px 12px; transition: opacity .3s; margin-right: 4px; }
+.camtoast { position: absolute; right: 20px; top: 86px; font-size: 16px; letter-spacing: .3em; font-weight: 700;
+  color: #fff; background: rgba(8,10,14,.45); padding: 6px 14px; border-right: 4px solid var(--accent);
+  opacity: 0; transition: opacity .4s; }
+.camtoast.show { opacity: 1; transition: none; }
+
 .lights { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); font-size: 96px; font-weight: 800;
   font-style: italic; letter-spacing: .06em; text-shadow: 0 6px 30px rgba(0,0,0,.6); }
 .lights.dots { font-size: 64px; color: #ff2a2a; letter-spacing: .3em; }
-.speedo { position: absolute; right: 270px; bottom: 34px; text-align: right; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
-.speedo b { font-family: 'JetBrains Mono', monospace; font-size: 46px; display: block; line-height: 1; }
-.speedo span { font-size: 13px; letter-spacing: .3em; opacity: .8; }
+
+.speedo { position: absolute; right: 274px; bottom: 30px; display: grid; grid-template-columns: auto auto; column-gap: 12px;
+  align-items: end; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.gear { font-size: 64px; font-weight: 800; font-style: italic; line-height: .9; color: var(--accent); }
+.spdcol { text-align: right; }
+.spdcol b { font-family: 'JetBrains Mono', monospace; font-size: 44px; display: block; line-height: 1; }
+.spdcol span { font-size: 13px; letter-spacing: .3em; opacity: .8; }
+.revbar { grid-column: 1 / 3; height: 6px; margin-top: 6px; background: rgba(255,255,255,.15); transform: skewX(-20deg); }
+.revbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #1fd15a 0 60%, #ffd21a 60% 85%, #ff2a2a 85%); }
+
 .ctl { position: absolute; bottom: 22px; display: flex; gap: 14px; }
-.ctl button { border: 0; color: rgba(255,255,255,.9); background: rgba(10,12,16,.32); font-weight: 800; font-size: 26px;
+.ctl button { border: 0; padding: 0; color: rgba(255,255,255,.92); background: rgba(10,12,16,.32);
+  display: flex; align-items: center; justify-content: center;
   outline: 2px solid rgba(255,255,255,.18); outline-offset: -2px; touch-action: none; user-select: none; }
+.ctl button svg { width: 52px; height: 52px; pointer-events: none; }
 .ctl button.on { background: rgba(255,255,255,.28); outline-color: rgba(255,255,255,.6); }
 .steer { left: 22px; }
 .steer button { width: 112px; height: 112px; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
 .pedals { right: 22px; align-items: flex-end; }
-.pedals .brk { width: 96px; height: 112px; font-size: 20px; letter-spacing: .1em; }
-.pedals .gas { width: 112px; height: 150px; font-size: 22px; letter-spacing: .1em; }
+.pedals .brk { width: 100px; height: 112px; }
+.pedals .gas { width: 112px; height: 150px; }
+.pedals .gas svg { width: 58px; height: 58px; }
 .pedals .gas.on { background: rgba(31,209,90,.45); }
 .pedals .brk.on { background: rgba(216,38,43,.5); }
+
 .pausemenu { position: absolute; inset: 0; background: rgba(6,8,10,.72); display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 12px; pointer-events: auto; }
-.pm-title { font-size: 64px; font-weight: 800; font-style: italic; letter-spacing: .1em; margin-bottom: 10px; color: var(--accent); }
-.pausemenu button { width: 380px; height: 58px; border: 0; background: rgba(255,255,255,.08); color: #fff; font-size: 22px; font-weight: 700;
-  letter-spacing: .18em; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+  justify-content: center; gap: 10px; pointer-events: auto; }
+.pm-title { font-size: 64px; font-weight: 800; font-style: italic; letter-spacing: .1em; margin-bottom: 8px; color: var(--accent); }
+.pausemenu button { width: 440px; height: 56px; border: 0; background: rgba(255,255,255,.08); color: #fff; font-size: 21px; font-weight: 700;
+  letter-spacing: .16em; display: flex; align-items: center; gap: 16px; padding-left: 26px;
+  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+.pausemenu button svg { width: 26px; height: 26px; color: var(--accent); flex: none; }
+.pausemenu button b { color: var(--accent); margin-left: -6px; }
 .pausemenu button:active { background: var(--team); }
-.portrait .speedo { right: auto; left: 50%; transform: translateX(-50%); bottom: 230px; text-align: center; }
+
+.portrait .speedo { right: auto; left: 50%; transform: translateX(-50%); bottom: 230px; }
 .portrait .steer button { width: 120px; height: 140px; }
-.portrait .pedals .brk { width: 104px; height: 140px; }
+.portrait .pedals .brk { width: 108px; height: 140px; }
 .portrait .pedals .gas { width: 120px; height: 190px; }
-.portrait .bankchip { right: 20px; top: 92px; }
+.portrait .bankchip { position: absolute; right: 0; top: 70px; }
+.portrait .camtoast { top: 130px; }
 .portrait .lights { top: 28%; }
+.portrait .laps { min-width: 0; }
