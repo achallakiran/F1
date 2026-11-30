@@ -4,7 +4,15 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 9.5 replays and photo mode (build 0.17)
+## Status: Phase 9.6 village polish (build 0.18): Phase 9 complete
+
+- Sonpur Village Run: compound walls with gate pillars and wooden gates around many house yards (one leaf swung open).
+- Chulhas (clay stoves with a pot and firewood) in yards and in front of hamlet huts, with pale cooking-smoke wisps drifting in the breeze (not built in Performance scenery).
+- Villagers on the flat roofs along the road jump and cheer when cars pass (also in replays).
+- Hand-painted braking boards: limewash with a terracotta border, blue numbers and Devanagari numerals (१०० / २०० / ३००).
+- All inside `bonus/village/`; the only core change is a generic `def.look.boards` hook. Removal test repeated: the game runs without the folder.
+
+## Phase 9.5 replays and photo mode (build 0.17)
 
 - REPLAY on the results screen: the whole race, every car, with TV trackside, chase, high chase and cockpit cameras. Play/pause, 1× / 2× / 0.5×, a timeline to scrub, LAP › to jump to the next lap, and ‹ › to follow any car.
 - Photo mode from the pause menu or the replay: drag to orbit the car, pinch or scroll (or − / +) to move closer, filters Normal / Warm / Black & White / Vivid, HIDE for a clean screen (tap to bring the buttons back), SAVE shares the picture on phones or downloads it on desktop.

@@ -6,6 +6,7 @@ import { registerTrack } from '../../src/tracks/defs.js';
 import { villageDef } from './def.js';
 import { buildVillageScenery, buildVillageFence, buildMechanicShed } from './scenery.js';
 import { attachVillageSound } from './sound.js';
+import { attachVillageLife } from './life.js';
 
 registerTrack({
   ...villageDef,
@@ -22,6 +23,24 @@ registerTrack({
     barrier: [0x9c6a3c, 0xa8744a],
     barrierH: 0.15,
     stand: { rows: 5, frame: 0x8a5a32, post: 0x6b4426, seat: [0xb07a44, 0xa06a38], roof: false },
+    // Hand-painted braking boards: limewash with a terracotta border, blue
+    // numbers and the Devanagari numerals underneath
+    boards: {
+      plain: 0xe9dcc4, post: 0x6b4426,
+      paint(x, n, w, h) {
+        x.fillStyle = '#efe4cc'; x.fillRect(0, 0, w, h);
+        x.fillStyle = '#c0623a'; x.fillRect(0, 0, w, 6); x.fillRect(0, h - 6, w, 6); x.fillRect(0, 0, 6, h); x.fillRect(w - 6, 0, 6, h);
+        // brush texture: a few uneven strokes
+        x.globalAlpha = 0.12; x.fillStyle = '#8a5a30';
+        for (let k = 0; k < 9; k++) x.fillRect(8 + (k * 37) % (w - 30), 8 + (k * 13) % (h - 20), 18 + (k * 7) % 20, 2);
+        x.globalAlpha = 1;
+        x.fillStyle = '#1f4fa0'; x.textAlign = 'center';
+        x.font = 'italic 900 30px Georgia, serif';
+        x.fillText(String(n), w / 2 + 2, 33);
+        x.fillStyle = '#b5302a'; x.font = '700 18px "Noto Sans Devanagari", "Mangal", sans-serif';
+        x.fillText({ 100: '१००', 200: '२००', 300: '३००' }[n], w / 2, 54);
+      },
+    },
     crowd: {
       shirts: [0xe0313b, 0xf2a516, 0x1f8a4c, 0xf4efe4, 0xd4357a, 0x2a6fd6, 0xff7a12, 0xf7e04a, 0x7b2d8e, 0xffffff],
       skin: [0xc68e5e, 0xb07a4c, 0x9a6640, 0x8a5a38],
@@ -30,5 +49,8 @@ registerTrack({
   buildScenery: buildVillageScenery,
   buildBoundary: buildVillageFence,
   buildGarage: buildMechanicShed,
-  attach: attachVillageSound,
+  attach: (args) => {
+    const stopSound = attachVillageSound(args), stopLife = attachVillageLife(args);
+    return () => { stopSound(); stopLife(); };
+  },
 });

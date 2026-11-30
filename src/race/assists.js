@@ -68,18 +68,23 @@ export function buildBrakingBoards(track, plan) {
   const { N } = track;
   const group = new THREE.Group();
   if (track.def.style === 'oval') return group;
+  // Generic look hook: def.look.boards = { paint(ctx2d, n, w, h), plain, post }
+  const look = track.def.look?.boards || {};
   const mats = [100, 200, 300].map((n) => {
     const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
     const x = cv.getContext('2d');
-    x.fillStyle = '#f4f1ea'; x.fillRect(0, 0, 128, 64);
-    x.fillStyle = '#d0202e'; x.fillRect(0, 0, 128, 8); x.fillRect(0, 56, 128, 8);
-    x.fillStyle = '#16161c'; x.font = '900 40px Arial Black, Impact, sans-serif'; x.textAlign = 'center';
-    x.fillText(String(n), 64, 47);
+    if (look.paint) look.paint(x, n, 128, 64);
+    else {
+      x.fillStyle = '#f4f1ea'; x.fillRect(0, 0, 128, 64);
+      x.fillStyle = '#d0202e'; x.fillRect(0, 0, 128, 8); x.fillRect(0, 56, 128, 8);
+      x.fillStyle = '#16161c'; x.font = '900 40px Arial Black, Impact, sans-serif'; x.textAlign = 'center';
+      x.fillText(String(n), 64, 47);
+    }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
     return new THREE.MeshLambertMaterial({ map: tex });
   });
-  const plain = new THREE.MeshLambertMaterial({ color: 0xf4f1ea });
-  const post = new THREE.MeshLambertMaterial({ color: 0x2a2a30 });
+  const plain = new THREE.MeshLambertMaterial({ color: look.plain ?? 0xf4f1ea });
+  const post = new THREE.MeshLambertMaterial({ color: look.post ?? 0x2a2a30 });
   const boxG = new THREE.BoxGeometry(1.7, 0.85, 0.14), postG = new THREE.BoxGeometry(0.14, 1.1, 0.14);
   const used = [];
   for (let a = 0; a < N; a++) {

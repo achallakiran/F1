@@ -109,6 +109,58 @@ export function flatHouse(b, x, y, z, rot, rnd) {
   if (rnd() < 0.7) charpai(b, x, y + 0.6 + h, z, rot, rnd, 0.5, 0);    // cot on the roof
   if (rnd() < 0.5) scooter(b, x, y + 0.4, z, rot, rnd, -w * 0.32, l / 2 + 1.4);
   else bicycle(b, x, y + 0.4, z, rot, -w * 0.3, l / 2 + 1.2);
+  return { roofY: y + 0.6 + h, w, l };
+}
+
+// ---------------- yards ----------------
+// Low compound wall around a house yard with a gate in the front wall (+z),
+// gate pillars and a pair of wooden gate leaves (one swung open).
+export const YARD = { w: 12, back: -5.8, front: 7.6, gate: 2.6 };
+export function compoundWall(b, x, y, z, rot, rnd) {
+  const { w, back, front, gate } = YARD;
+  const lime = rnd() < 0.5;
+  const wall = lime ? pick(rnd, C.limewash) : pick(rnd, C.mud);
+  const cap = lime ? 0xd8cdb8 : 0xa97c52;
+  const band = lime ? pick(rnd, [0xc0623a, 0x1f6fb2, 0x1e8a7a]) : C.white;
+  const h = 1.05, t = 0.34;
+  const seg = (lx, lz, ww, ll) => {
+    put(b, x, y, z, rot, lx, lz, ww, h, ll, wall);
+    put(b, x, y + h, z, rot, lx, lz, ww + 0.1, 0.12, ll + 0.1, cap);                // coping
+    put(b, x, y + 0.08, z, rot, lx, lz, ww + 0.04, 0.16, ll + 0.04, band);         // painted foot band
+  };
+  const D = front - back, mid = (front + back) / 2;
+  seg(-w / 2, mid, t, D);                       // sides
+  seg(w / 2, mid, t, D);
+  seg(0, back, w, t);                           // back
+  const half = (w - gate) / 2;
+  seg(-(gate / 2 + half / 2), front, half, t);  // front, both sides of the gate
+  seg(gate / 2 + half / 2, front, half, t);
+  // pillars with a little cap, and the wooden gate leaves
+  for (const s of [-1, 1]) {
+    put(b, x, y, z, rot, s * (gate / 2 + 0.25), front, 0.6, 1.6, 0.6, wall);
+    put(b, x, y + 1.6, z, rot, s * (gate / 2 + 0.25), front, 0.74, 0.16, 0.74, cap);
+  }
+  const wood = pick(rnd, C.wood), leaf = gate / 2 - 0.05;
+  // left leaf closed
+  for (let k = 0; k < 4; k++) put(b, x, y + 0.15, z, rot, -gate / 2 + 0.05 + leaf * (k + 0.5) / 4, front, leaf / 4 - 0.06, 1.15, 0.08, wood);
+  put(b, x, y + 0.85, z, rot, -gate / 4, front, leaf, 0.12, 0.1, C.wood[1]);
+  // right leaf swung open into the yard
+  const ox = gate / 2 - 0.05, oz = front;
+  for (let k = 0; k < 4; k++) put(b, x, y + 0.15, z, rot, ox, oz - leaf * (k + 0.5) / 4, 0.08, 1.15, leaf / 4 - 0.06, wood);
+  put(b, x, y + 0.85, z, rot, ox, oz - leaf / 2, 0.1, 0.12, leaf, C.wood[1]);
+}
+
+// Clay chulha (stove) with a blackened pot; returns the local smoke point
+export function chulha(b, x, y, z, rot, lx, lz) {
+  put(b, x, y, z, rot, lx, lz, 0.95, 0.32, 0.75, 0x9a6a44);
+  put(b, x, y + 0.32, z, rot, lx - 0.33, lz, 0.22, 0.26, 0.75, 0xa8764c);
+  put(b, x, y + 0.32, z, rot, lx + 0.33, lz, 0.22, 0.26, 0.75, 0xa8764c);
+  put(b, x, y + 0.32, z, rot, lx, lz - 0.28, 0.5, 0.26, 0.2, 0xa8764c);
+  put(b, x, y + 0.36, z, rot, lx, lz + 0.3, 0.3, 0.12, 0.12, 0xff7a1c);           // embers in the mouth
+  put(b, x, y + 0.58, z, rot, lx, lz, 0.55, 0.38, 0.55, 0x2a2622);                 // pot
+  put(b, x, y + 0.02, z, rot, lx + 0.9, lz + 0.2, 0.9, 0.18, 0.35, 0x7a5130);      // stacked firewood
+  const cs = Math.cos(rot), sn = Math.sin(rot);
+  return [x + lx * cs + lz * sn, y + 1.0, z - lx * sn + lz * cs];
 }
 
 export function tinShed(b, x, y, z, rot, rnd) {

@@ -42,6 +42,9 @@ export function buildVillageScenery(track, group, ctx) {
   const faceRoad = (x, z, i) => Math.atan2(track.X[i] - x, track.Z[i] - z);
 
   const houses = new BoxBatch();
+  const roof = new BoxBatch();          // rooftop villagers (animated by life.js)
+  const roofFigs = [];
+  const smokes = [];                    // chulha smoke points
   const nature = new BoxBatch();
   const fields = new BoxBatch();
   const occupied = [];
@@ -116,11 +119,39 @@ export function buildVillageScenery(track, group, ctx) {
       const rot = faceRoad(jx, jz, i) + (rnd() < 0.7 ? 0 : (rnd() < 0.5 ? 1 : -1) * Math.PI / 2);
       const r = rnd();
       const kind = zone?.kind;
-      if (kind === 'hamlet') (r < 0.65 ? K.roundHut : r < 0.9 ? K.mudHut : K.tinShed)(houses, jx, gy, jz, rot, rnd);
-      else if (kind === 'bazaar') (r < 0.45 ? K.flatHouse : r < 0.8 ? K.tileCottage : K.tinShed)(houses, jx, gy, jz, rot, rnd);
-      else if (kind) (r < 0.35 ? K.tileCottage : r < 0.6 ? K.mudHut : r < 0.85 ? K.flatHouse : K.roundHut)(houses, jx, gy, jz, rot, rnd);
-      else (r < 0.5 ? K.mudHut : K.tileCottage)(houses, jx, gy, jz, rot, rnd);
+      let fn;
+      if (kind === 'hamlet') fn = r < 0.65 ? K.roundHut : r < 0.9 ? K.mudHut : K.tinShed;
+      else if (kind === 'bazaar') fn = r < 0.45 ? K.flatHouse : r < 0.8 ? K.tileCottage : K.tinShed;
+      else if (kind) fn = r < 0.35 ? K.tileCottage : r < 0.6 ? K.mudHut : r < 0.85 ? K.flatHouse : K.roundHut;
+      else fn = r < 0.5 ? K.mudHut : K.tileCottage;
+      // Compound wall around the yard (only where the whole yard is clear of the road and neighbours)
+      const cs = Math.cos(rot), sn = Math.sin(rot);
+      const loc = (lx, lz) => [jx + lx * cs + lz * sn, jz - lx * sn + lz * cs];
+      const ymid = (K.YARD.front + K.YARD.back) / 2;
+      const [ycx, ycz] = loc(0, ymid);
+      let yard = fn !== K.tinShed && d > 14 && rnd() < (lite ? 0.25 : 0.5) && free(ycx, ycz, 7.5);
+      if (yard) for (const [lx, lz] of [[-6, K.YARD.back], [6, K.YARD.back], [-6, K.YARD.front], [6, K.YARD.front]]) {
+        const [qx, qz] = loc(lx, lz);
+        if (dist(qx, qz) < 4.5 || (nearPit(qx, qz) && dist(qx, qz) < 40)) { yard = false; break; }
+      }
+      const info = fn(houses, jx, gy, jz, rot, rnd);
+      if (yard) { K.compoundWall(houses, jx, gy, jz, rot, rnd); take(ycx, ycz, 8); }
       take(jx, jz, 6);
+      // Cooking fire: chulha in the yard (or in front of a hamlet hut) with a smoke wisp
+      if (!lite && smokes.length < 70 && ((yard && rnd() < 0.6) || (kind === 'hamlet' && rnd() < 0.3))) {
+        smokes.push(K.chulha(houses, jx, gy, jz, rot, yard ? -4.4 : 2.6, yard ? 5.7 : 4.6));
+      }
+      // Villagers on flat roofs near the road: they cheer when cars pass
+      if (fn === K.flatHouse && info && d < 42) {
+        const n = lite ? (rnd() < 0.5 ? 1 : 0) : 1 + Math.floor(rnd() * 3);
+        for (let k = 0; k < n; k++) {
+          const s0 = roof.items.length;
+          const lx = -info.w / 2 + 1 + k * 1.4, lz = info.l / 2 - 0.9;
+          const [fx, fz] = loc(lx, lz);
+          K.villager(roof, fx, info.roofY - 0.2, fz, rot, rnd);
+          roofFigs.push({ s: s0, e: roof.items.length, x: fx, z: fz, ph: rnd() * 6 });
+        }
+      }
       // yard life
       const yx = jx + Math.sin(rot) * 5 + (rnd() - 0.5) * 3, yz = jz + Math.cos(rot) * 5;
       const p = rnd();
@@ -221,6 +252,26 @@ export function buildVillageScenery(track, group, ctx) {
   const nm = nature.mesh(new THREE.MeshStandardMaterial({ roughness: 0.95 }), false);
   const fm = fields.mesh(new THREE.MeshStandardMaterial({ roughness: 1 }), false);
   group.add(hm, nm, fm);
+
+  // Rooftop spectators: their own instanced mesh so they can jump and cheer
+  if (roof.items.length) {
+    const rm = roof.mesh(new THREE.MeshStandardMaterial({ roughness: 0.9 }), false);
+    rm.name = 'village-roof';
+    rm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    rm.userData = { figs: roofFigs, base: rm.instanceMatrix.array.slice() };
+    group.add(rm);
+  }
+  // Chulha smoke: a few pale puffs per fire, moved by life.js (none in lite scenery)
+  if (smokes.length) {
+    const P = 7;
+    const sm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshLambertMaterial({ color: 0xe4e0d8, transparent: true, opacity: 0.42, depthWrite: false }), smokes.length * P);
+    sm.name = 'village-smoke';
+    sm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    sm.userData = { sources: smokes, P };
+    sm.frustumCulled = false;
+    group.add(sm);
+  }
 }
 
 // ---------- boundary: wooden picket fences on the earth bund ----------
