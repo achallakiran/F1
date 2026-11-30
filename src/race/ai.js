@@ -10,6 +10,8 @@ export const DIFFICULTY = {
   hard:   { id: 'hard',   name: 'HARD',   pace: 0.975, power: 1.0,  develop: 0.025, mistake: 0.02, react: [0.12, 0.32], aggression: 1 },
 };
 
+import { profile } from './personality.js';
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class AIDriver {
@@ -19,10 +21,17 @@ export class AIDriver {
     this.diff = diff;
     const st = entry.team.stats;
     const skill = (st.power + st.aero + st.grip) / 30;          // 0.6 .. 0.83
-    this.pace = diff.pace * (0.975 + 0.04 * (skill - 0.7)) + (rnd() - 0.5) * 0.008;
-    this.consistency = 1 - diff.mistake * (1.3 - st.reliability / 10);
-    this.aggression = diff.aggression * (0.8 + rnd() * 0.4);
-    this.startDelay = diff.react[0] + rnd() * (diff.react[1] - diff.react[0]);
+    // Personality (driver style) shapes behaviour inside the difficulty level
+    const style = entry.isPlayer ? null : profile(entry.team).styleInfo;
+    const S = style || { pace: 1, mistake: 1, aggression: 1, react: 1, defend: 0 };
+    this.style = style;
+    this.pace = diff.pace * S.pace * (0.975 + 0.04 * (skill - 0.7)) + (rnd() - 0.5) * 0.008;
+    this.consistency = 1 - diff.mistake * S.mistake * (1.3 - st.reliability / 10);
+    this.aggression = diff.aggression * S.aggression * (0.8 + rnd() * 0.4);
+    this.startDelay = (diff.react[0] + rnd() * (diff.react[1] - diff.react[0])) * S.react;
+    this.defend = S.defend;
+    this.defendT = 0;
+    this.defendArmed = true;
     this.lane = 0;
     this.mistakeT = 0;
     this.cornerArmed = true;
@@ -81,6 +90,34 @@ export class AIDriver {
         // alongside: keep space
         const room = R.raceTime < 22 ? 3.4 : 2.8;      // opening lap: give more space
         laneTarget += Math.sign(p.d - od || 1) * Math.max(0, room - Math.abs(od - p.d));
+      }
+    }
+    // Defending: once per straight, move across to cover the inside of the next
+    // corner when a car is right on the gearbox. Never while passing someone.
+    const vFar0 = R.plan[t.idx(i + 70)];
+    if (vFar0 < v * 0.75) this.defendArmed = true;
+    if (this.defendT > 0) {
+      this.defendT -= dt;
+      if (!this.passWho && Math.abs(laneTarget) < 0.5) laneTarget = this.defendLane;
+    } else if (this.defend > 0 && this.defendArmed && !this.passWho && !e.finished && !e.pit && R.raceTime > 22
+      && vFar0 >= v * 0.97 && v > 25) {
+      for (const o of R.cars) {
+        if (o === e || o.retired || o.pit || o.finished) continue;
+        let ds = o.physics.i * t.spacing - myS;
+        if (ds > L / 2) ds -= L; else if (ds < -L / 2) ds += L;
+        if (ds < -6 && ds > -26 && Math.abs(o.physics.d - p.d) < 2.6 && o.physics.speed > v + 0.5) {
+          this.defendArmed = false;
+          if (this.rnd() > this.defend) break;
+          // inside of the next real corner (K > 0 = left turn, d > 0 = right)
+          let kMax = 0;
+          for (let a = 40; a <= 180; a += 10) { const k = t.K[t.idx(i + a)]; if (Math.abs(k) > Math.abs(kMax)) kMax = k; }
+          if (Math.abs(kMax) < 1 / 150) break;
+          const inside = kMax > 0 ? -1 : 1;
+          this.defendLane = inside * (hw - 2.2) - lineOff;
+          this.defendT = 2.6;
+          R.rivalEvent?.('defend', e, o);
+          break;
+        }
       }
     }
     // Just rejoined from the pits: hold the track edge for a few seconds

@@ -15,6 +15,7 @@ import { TitleScene } from './scenes/title.js';
 import { playAdaIntro } from '../modules/ada-intro/ada-intro.js';
 import { PRESETS } from './race/assists.js';
 import { SetupScene } from './scenes/setup.js';
+import { profile } from './race/personality.js';
 import { loadSeason, newSeason, clearSeason, recordRound, standings, previousStandings, bestSeason } from './race/season.js';
 import { LapRecorder, getRecord, ghostEnabled, setGhostEnabled } from './race/records.js';
 import { PodiumScene } from './scenes/podium.js';
@@ -91,6 +92,8 @@ function showTeam(team) {
   $('tNum').textContent = team.number;
   $('tName').textContent = team.name.toUpperCase();
   $('tDriver').textContent = team.driver.toUpperCase();
+  const pf = profile(team);
+  $('tStyle').innerHTML = `<b>${pf.styleInfo.name}</b>${pf.bio}`;
   $('tStats').innerHTML = Object.entries(team.stats).map(([k, v]) =>
     `<div class="stat">${k.toUpperCase()}<div class="bar">${
       Array.from({ length: 10 }, (_, i) => `<i class="${i < v ? 'on' : ''}"></i>`).join('')}</div></div>`).join('');
@@ -283,6 +286,7 @@ function startRace(cfg = null) {
   race.load(def, team, { laps: cfg?.laps ?? laps, difficulty: cfg?.difficulty ?? diffId, compound: tyreId, weather: cfg ? 'dry' : weatherId,
     time: cfg?.time ?? timeId, quality: perf.lite ? 'performance' : 'quality', lite: perf.lite });
   race.seasonRound = cfg ? cfg.round : null;
+  race.nemesis = cfg ? seasonNemesis(loadSeason()) : null;
   race.seasonRecorded = false;
   perf.attach(race);
   // Optional per-track extras (bonus modules): ambient sound, event hooks
@@ -430,6 +434,13 @@ function showResults() {
     season = recordRound(loadSeason(), rows); race.seasonRecorded = true;
   }
   if (inSeason && season) $('resSub').textContent += ` · SEASON ROUND ${race.seasonRound + 1}/${season.rounds.length}`;
+  if (race.nemesis) {
+    const nr = rows.find((r) => r.team.id === race.nemesis.teamId);
+    if (nr) {
+      const mePos = me.retired ? 'DNF' : `P${rows.find((r) => r.isPlayer).pos}`, hisPos = nr.retired ? 'DNF' : `P${nr.pos}`;
+      $('resPoints').textContent += ` · VS ${profile(nr.team).short.toUpperCase()}: ${mePos} / ${hisPos}`;
+    }
+  }
   $('resAgain').classList.toggle('hidden', inSeason);
   $('resGarageLabel').textContent = inSeason ? 'SEASON' : 'GARAGE';
   const rec = getRecord(race.def.id);
@@ -508,7 +519,7 @@ function drawTower() {
     else if (c.gap < 0) g = `+${-c.gap}L`;
     else g = `+${c.gap.toFixed(1)}`;
     const tc = c.pit ? '<em class="tc pit">PIT</em>' : `<em class="tc ${c.cond.compound.letter.toLowerCase()}">${c.cond.compound.letter}</em>`;
-    html += `<div class="trow${c.isPlayer ? ' me' : ''}"><span class="p">${i + 1}</span><span class="c" style="background:${hex(teamColor(c.team))}"></span><span>${c.code}${tc}</span><span class="g">${g}</span></div>`;
+    html += `<div class="trow${c.isPlayer ? ' me' : ''}" data-t="${c.team.id}"><span class="p">${i + 1}</span><span class="c" style="background:${hex(teamColor(c.team))}"></span><span>${c.code}${tc}</span><span class="g">${g}</span></div>`;
     last = i;
   }
   $('tower').innerHTML = html;
@@ -836,12 +847,13 @@ function renderSeason() {
     return `<div class="secal ${state}"><b>R${k + 1}</b><span>${trackName(r.track)}${r.bonus ? ' · BONUS' : ''}${r.time === 'night' ? ' · NIGHT' : ''}</span><small>${info}</small></div>`;
   }).join('');
   const table = standings(s), prev = previousStandings(s);
+  const nemId = !s.done && seasonNemesis(s)?.teamId;
   $('seTable').innerHTML = `<div class="sethead">DRIVERS' STANDINGS</div>` + table.map((x, k) => {
     const t = TEAMS.find((tt) => tt.id === x.teamId);
     const was = prev ? prev.indexOf(x.teamId) : k;
     const mv = was > k ? '<span class="mv up">▲</span>' : was < k ? '<span class="mv down">▼</span>' : '<span class="mv"></span>';
     return `<div class="setr${x.teamId === s.teamId ? ' me' : ''}"><span class="p">${k + 1}</span><span class="c" style="background:${hex(t.primary)}"></span>
-      <span>${t.driver.toUpperCase()}</span>${mv}<span class="pts">${x.pts}</span></div>`;
+      <span>${t.driver.toUpperCase()}${x.teamId === s.teamId ? '' : `<span class="sty">${profile(t).styleInfo.name}${nemId === x.teamId ? ' · NEMESIS' : ''}</span>`}</span>${mv}<span class="pts">${x.pts}</span></div>`;
   }).join('');
   $('seGo').firstChild.textContent = s.done ? 'NEW' : 'RACE';
 }
@@ -891,3 +903,32 @@ $('seasonBack').onclick = () => { $('season').classList.add('hidden'); showTitle
 $('tSeason').onclick = () => openSeason();
 window.__app.openSeason = openSeason;
 window.__app.season = () => loadSeason();
+
+// Tap a timing-tower row: short rival profile card
+let rivalCardTimer = 0;
+$('tower').addEventListener('click', (ev) => {
+  const row = ev.target.closest('.trow'); if (!row) return;
+  const team = TEAMS.find((t) => t.id === row.dataset.t); if (!team) return;
+  const pf = profile(team), el = $('rivalCard');
+  const isMe = team.id === race.player?.team.id;
+  const nem = race.nemesis && race.nemesis.teamId === team.id;
+  el.style.setProperty('--rc', hex(teamColor(team)));
+  el.innerHTML = `<b>${team.driver}</b><small>#${team.number} · ${team.name.toUpperCase()}</small>` +
+    (isMe ? '<p>That is you.</p>' : `<em>${pf.styleInfo.name}</em>${nem ? '<em class="nem">NEMESIS</em>' : ''}<p>${pf.bio} ${pf.styleInfo.note}</p>`);
+  el.classList.add('show');
+  clearTimeout(rivalCardTimer);
+  rivalCardTimer = setTimeout(() => el.classList.remove('show'), 3500);
+});
+
+// Season nemesis: the rival closest to the player on points (from round 2)
+function seasonNemesis(s) {
+  if (!s || !s.results.length) return null;
+  const mine = s.points[s.teamId] || 0;
+  let best = null;
+  for (const [id, pts] of Object.entries(s.points)) {
+    if (id === s.teamId) continue;
+    const d = Math.abs(pts - mine) - (pts > mine ? 0.5 : 0);   // ties: prefer the one ahead
+    if (!best || d < best.d) best = { teamId: id, d, gap: mine - pts };
+  }
+  return best && { teamId: best.teamId, gap: best.gap };
+}

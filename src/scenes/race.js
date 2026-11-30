@@ -8,6 +8,7 @@ import { buildCar } from '../cars/carModel.js';
 import { CarPhysics, ASSIST } from '../physics/CarPhysics.js';
 import { VoxelParticles, SkidMarks } from '../fx/effects.js';
 import { computeRacingLine, computeSpeedPlan } from '../race/racingLine.js';
+import { profile, pronoun as pronounOf } from '../race/personality.js';
 import { AIDriver, DIFFICULTY } from '../race/ai.js';
 import { TEAMS } from '../cars/teams.js';
 import { CarCondition, COMPOUND } from '../race/condition.js';
@@ -192,7 +193,7 @@ export class RaceScene {
       c.ai = c.isPlayer ? null : new AIDriver(c, this, this.difficulty, rnd);
       if (c.ai) c.ai.pace *= dev;
       // Strategy: start tyre and planned stop lap (AI); player uses the garage choice
-      c.plan = c.isPlayer ? { compound: this.startCompound, stopLap: null } : this.aiPlan(rnd);
+      c.plan = c.isPlayer ? { compound: this.startCompound, stopLap: null } : this.aiPlan(rnd, c.ai.style);
       if (!c.isPlayer && this.env.wetness > 0.25) c.plan = { compound: this.env.wetness > 0.6 ? 'wet' : 'inter', stopLap: null };
       c.cond = new CarCondition(c.plan.compound, this.laps, this.track.length, c.team.stats.reliability, rnd);
       c.physics.mods = c.cond.mods;
@@ -205,13 +206,16 @@ export class RaceScene {
         finished: false, finishTime: null, retired: false, prog: 0, cpIdx: -1, cpTime: 0, gap: 0,
         warnings: 0, penalty: 0, offTrack: false, limitT: 0, pos: slot + 1,
         pit: null, boxReq: false, prevR: lineDistance(this.track, c.physics.i), pitDecideLap: -1,
-        radioFlags: {}, behindT: 0,
+        radioFlags: {}, behindT: 0, pitEndT: null,
       });
+      c.profile = profile(c.team);
       c.q.identity();
     });
     this.time = 0;
     this.raceTime = 0;
     this.started = false;
+    this.nemesis = null;                 // set by the season screen (teamId, points gap)
+    this.rv = { next: 0, tick: 0, closing: {}, lastNemAhead: null, intro: false, said: {} };
     this.leaderTimes = new Map();
     this.lights = { t: 0, phase: 'on', lit: 0 };
     this.leaderFinished = false;
@@ -225,7 +229,14 @@ export class RaceScene {
     this.place(0);
   }
 
-  aiPlan(rnd) {
+  aiPlan(rnd, style) {
+    const plan = this.basePlan(rnd);
+    // Style bias: smooth drivers like hard tyres, aggressive ones and rookies softs
+    if (style?.compound && rnd() < 0.5) plan.compound = style.compound;
+    return plan;
+  }
+
+  basePlan(rnd) {
     const L = this.laps, r = rnd();
     if (L <= 3) return { compound: r < 0.7 ? 'soft' : 'medium', stopLap: null };
     if (L <= 5) {
@@ -266,11 +277,19 @@ export class RaceScene {
     if (cond.maxWear > 0.78) return true;
     if (c.plan.stopLap && c.lap >= c.plan.stopLap && cond.stops === 0) return true;
     // Undercut: stuck behind someone for a while and the stop is due next lap
-    if (c.plan.stopLap && cond.stops === 0 && c.plan.stopLap - c.lap === 1 && c.behindT > 25) return true;
+    if (c.plan.stopLap && cond.stops === 0 && c.plan.stopLap - c.lap === 1 && c.behindT > (c.ai?.style?.undercut ?? 25)) return true;
     return false;
   }
 
   onPitStopStart(c, run) {
+    const me = this.player;
+    if (!c.isPlayer && me && !me.finished && !me.retired && this.laps - c.lap >= 1) {
+      const d = c.pos - me.pos;
+      if (this.isNemesis(c) || Math.abs(d) <= 2) {
+        const n = c.profile.short;
+        this.rivalSay(d < 0 ? `${n} has pitted from P${c.pos}. Push now.` : `${n} has pitted behind you. Watch the undercut.`, this.isNemesis(c));
+      }
+    }
     if (this.camera.position.distanceTo(c.model.root.position) < 250 || c.isPlayer) c.crew = new PitCrew(this.scene, c, run);
     if (c.isPlayer || this.camera.position.distanceTo(c.model.root.position) < 80) this.emit('sfx', 'wheelgun');
     c.onTyresFitted = () => c.model.setCompound(run.choice.compound);
@@ -289,6 +308,7 @@ export class RaceScene {
     c.model.setPuncture(-1);
     c.crew?.release();
     c.radioFlags = {};
+    c.pitEndT = this.raceTime;
     if (c.isPlayer) this.emit('pitstop', 'end', run);
   }
 
@@ -547,6 +567,75 @@ export class RaceScene {
     this.updateProgress();
     this.trackLimits(dt);
     this.sortPositions();
+    this.rivalTick(dt);
+  }
+
+  // ---- rival team radio ----
+  rivalSay(text, important = false, key = null) {
+    if (key) { if (this.raceTime < (this.rv.said[key] ?? -1)) return false; }
+    if (!important && this.raceTime < this.rv.next) return false;
+    if (key) this.rv.said[key] = this.raceTime + 60;
+    this.rv.next = this.raceTime + 14;
+    this.emit('radio', text);
+    return true;
+  }
+
+  isNemesis(c) { return this.nemesis && c.team.id === this.nemesis.teamId; }
+
+  rivalEvent(kind, c, other) {
+    const me = this.player;
+    if (!me || me.finished || me.retired) return;
+    if (kind === 'defend' && other === me) {
+      const n = c.profile.short;
+      this.rivalSay(c.profile.style === 'defender' ? `${n} is defending hard. Switch to the other side.` : `${n} is covering the inside.`, this.isNemesis(c), 'def' + c.team.id);
+    }
+  }
+
+  rivalTick(dt) {
+    const me = this.player, rv = this.rv;
+    if (!me || me.finished || me.retired || !this.started) return;
+    // Season nemesis briefing after the start
+    if (!rv.intro && this.nemesis && this.raceTime > 8) {
+      rv.intro = true;
+      const nem = this.cars.find((c) => c.team.id === this.nemesis.teamId);
+      if (nem) {
+        const g = this.nemesis.gap, n = nem.profile.short, who = pronounOf(nem);
+        this.rivalSay(g > 0 ? `${n} is ${g} points behind you in the title. Keep ${who} behind.`
+          : g < 0 ? `${n} is ${-g} points ahead in the title. Beat ${who} today.` : `Level on points with ${n}. This one matters.`, true);
+      }
+    }
+    rv.tick += dt;
+    if (rv.tick < 0.5) return;
+    rv.tick = 0;
+    const order = this.order, k = order.indexOf(me);
+    const v = Math.max(10, me.physics.speed);
+    // A rival closing in from behind
+    const back = order[k + 1];
+    if (back && !back.retired && !back.pit && !back.finished) {
+      const gt = (me.prog - back.prog) / v;
+      const st = rv.closing[back.team.id] ??= { armed: true, last: gt };
+      if (gt > 2.2) st.armed = true;
+      if (st.armed && gt < 1.0 && gt > 0.5 && st.last >= 1.0 && this.raceTime > 30) {
+        st.armed = false;
+        const s = back.profile.style;
+        const obj = pronounOf(back), subj = obj === 'her' ? 'she' : 'he';
+        const tail = { aggressive: ' Expect a late lunge.', rookie: ` Rookie, give ${obj} room.`, veteran: ` Veteran, ${subj} will wait for a mistake.`,
+          defender: '', smooth: ' Quick and tidy, cover the line.' }[s] ?? '';
+        this.rivalSay(`${back.profile.short} is closing, ${gt.toFixed(1)} behind.${tail}`, this.isNemesis(back));
+      }
+      st.last = gt;
+    }
+    // Nemesis: who is ahead changed
+    const nem = this.nemesis && this.cars.find((c) => c.team.id === this.nemesis.teamId);
+    if (nem && !nem.retired && this.raceTime > 15) {
+      const ahead = me.pos < nem.pos;
+      // Only on-track passes count (not places swapped by pit stops)
+      const pitting = [me, nem].some((c) => c.pit || this.raceTime - (c.pitEndT ?? -99) < 30);
+      if (rv.lastNemAhead !== null && ahead !== rv.lastNemAhead && !pitting) {
+        this.rivalSay(ahead ? `You're ahead of ${nem.profile.short} now. Big points.` : `${nem.profile.short} got by. Get back at ${pronounOf(nem)}.`, true);
+      }
+      rv.lastNemAhead = ahead;
+    }
   }
 
   updateSlipstream(dt) {

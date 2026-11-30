@@ -4,7 +4,15 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 9.3 championship season (build 0.15)
+## Status: Phase 9.4 rival personalities (build 0.16)
+
+- Every rival has a racing style: Aggressive (Marsh, Okoye), Defender (Varenne, Duarte), Smooth (Reiter, Holmström), Rookie (Tanabe, Raman), Veteran (Quintero, Ekdahl). The style changes how they pass, defend, make mistakes, start and pick tyres, inside the chosen difficulty.
+- Defenders (and sometimes others) move across once per straight to cover the inside of the next corner when you are right behind them.
+- Team radio about rivals: who is closing and how they race, who is defending, who has pitted around you.
+- Season nemesis (from round 2): the rival closest to you on points gets a pre-race briefing, radio when places change on track, a NEMESIS tag in the standings and a head-to-head line on the results.
+- Tap a name in the timing tower to see that driver's card; the garage team card shows each driver's style.
+
+## Phase 9.3 championship season (build 0.15)
 
 - New **Season** mode on the title screen: Kestrel Bay → Porto Lumen → Pinecrest Ring → Halo Speedbowl under lights, with the Sonpur village run as an optional 5th bonus round.
 - Choose laps (3/5/7) and rival level once; all ten drivers score real points (25-18-15-12-10-8-6-4-2-1, none for a retirement) and the drivers' standings show who moved up or down after each round.
