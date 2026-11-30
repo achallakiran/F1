@@ -471,3 +471,39 @@ svg { width: 1em; height: 1em; display: block; }
 /* five tracks: two columns of track buttons in portrait */
 .portrait .setup-panel .trackpick { display: grid; grid-template-columns: 1fr 1fr; }
 .portrait .setup-panel .trackpick button { padding: 6px 12px; font-size: 14px; }
+
+/* ---------------- Season ---------------- */
+#season { position: absolute; inset: 0; pointer-events: none; }
+#season button { pointer-events: auto; font-family: inherit; cursor: pointer; }
+#season .crumb { border: 0; border-left: 6px solid var(--team); color: var(--ink); }
+.season-head { position: absolute; left: 32px; top: 92px; }
+.season-head b { display: block; font: italic 900 44px/1 system-ui, sans-serif; text-transform: uppercase; }
+.season-head small { display: block; margin-top: 6px; font-size: 14px; letter-spacing: .2em; color: var(--dim); text-transform: uppercase; }
+.season-cal { position: absolute; left: 32px; top: 178px; width: 470px; display: grid; gap: 5px; pointer-events: auto; }
+.secal { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px; padding: 8px 14px; background: #15171ce8;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); font-size: 16px; }
+.secal b { font: 800 14px ui-monospace, monospace; color: var(--dim); }
+.secal small { font: 700 13px ui-monospace, monospace; color: var(--dim); letter-spacing: .08em; }
+.secal.next { background: #f2c01433; box-shadow: inset 4px 0 0 #f2c014; }
+.secal.done small { color: var(--accent); }
+.season-table { position: absolute; right: 24px; top: 92px; width: 520px; background: #15171cf0; border-left: 6px solid #f2c014; pointer-events: auto; }
+.setr { display: grid; grid-template-columns: 34px 6px 1fr 26px 58px; align-items: center; gap: 10px; padding: 7px 14px; border-bottom: 1px solid #ffffff12; font-size: 16px; }
+.setr.me { background: #ffffff18; }
+.setr .p { font: 800 15px ui-monospace, monospace; }
+.setr .c { height: 22px; }
+.setr .mv { font-size: 12px; text-align: center; }
+.setr .mv.up { color: #1fd15a; } .setr .mv.down { color: #ff4a3a; }
+.setr .pts { text-align: right; font: 800 17px ui-monospace, monospace; color: #f2c014; }
+.sethead { padding: 12px 14px; font: 800 13px ui-monospace, monospace; letter-spacing: .18em; color: var(--dim); border-bottom: 1px solid #ffffff22; }
+.season-new { position: absolute; left: 32px; top: 178px; width: 470px; display: grid; gap: 8px; pointer-events: auto; }
+.season-new.hidden { display: none; }
+.season-new .seg { height: 46px; }
+.season-new .seg label { width: 90px; }
+.season-new .seg button { flex: 1; font-size: 17px; }
+.season-note { font-size: 13px; color: var(--dim); letter-spacing: .04em; }
+.season-actions { position: absolute; right: 24px; bottom: 30px; display: flex; gap: 10px; align-items: center; pointer-events: none; }
+.pit-button.sm { font-size: 15px; min-height: 44px; background: #15171ccc; border: 1px solid #ffffff22; }
+.pit-button.sm.warn { background: #d8262b; color: #fff; }
+.portrait .season-cal, .portrait .season-new { left: 24px; right: 24px; width: auto; top: 170px; }
+.portrait .season-table { left: 24px; right: 24px; width: auto; top: auto; bottom: 120px; }
+.portrait .season-actions { left: 24px; right: 24px; justify-content: flex-end; bottom: 30px; }

@@ -4,7 +4,15 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 8.4 balance (build 0.13)
+## Status: Phase 9.3 championship season (build 0.15)
+
+- New **Season** mode on the title screen: Kestrel Bay → Porto Lumen → Pinecrest Ring → Halo Speedbowl under lights, with the Sonpur village run as an optional 5th bonus round.
+- Choose laps (3/5/7) and rival level once; all ten drivers score real points (25-18-15-12-10-8-6-4-2-1, none for a retirement) and the drivers' standings show who moved up or down after each round.
+- The season is saved, so you can stop and continue later; Abandon asks for a second tap. After the last round the championship top three go on the podium and your best season is remembered.
+- Upgrade points are still earned in every season race.
+- Phase 9.2 (build 0.14): walls and fences now cost speed when you scrape them, and a hard hit can break the front wing.
+
+## Phase 8.4 balance (build 0.13)
 
 - ADA Studios intro: the tap now starts the thunder and zap sounds on phones too (it listens for a click, like Voxel Bikes; a touch press alone does not unlock audio on iPhone).
 - Rivals overtake properly: a car that pulls out to pass now commits to the move instead of drifting back behind.

@@ -15,6 +15,7 @@ import { TitleScene } from './scenes/title.js';
 import { playAdaIntro } from '../modules/ada-intro/ada-intro.js';
 import { PRESETS } from './race/assists.js';
 import { SetupScene } from './scenes/setup.js';
+import { loadSeason, newSeason, clearSeason, recordRound, standings, previousStandings, bestSeason } from './race/season.js';
 import { LapRecorder, getRecord, ghostEnabled, setGhostEnabled } from './race/records.js';
 import { PodiumScene } from './scenes/podium.js';
 import { PARTS, MAX_LEVEL, levels as upgLevels, nextCost, buy as buyUpgrade, points as upgPoints, racePoints } from './race/upgrades.js';
@@ -264,8 +265,10 @@ function ensureRace() {
   return race;
 }
 
-function startRace() {
+function startRace(cfg = null) {
+  if (cfg && !(cfg.round >= 0)) cfg = null;   // called from click handlers with an event
   skipIntro();
+  $('season').classList.add('hidden');
   $('title').classList.add('hidden');
   $('setup').classList.add('hidden');
   $('dhud').classList.remove('podium');
@@ -273,10 +276,14 @@ function startRace() {
   if (race) race.awarded = undefined;
   ensureRace();
   clearTimeout(resultsTimer);
-  const def = TRACKS[trackIndex];
+  const def = cfg ? TRACKS.find((t) => t.id === cfg.track) : TRACKS[trackIndex];
+  const team = cfg ? TEAMS.find((t) => t.id === cfg.teamId) || TEAMS[garage.index] : TEAMS[garage.index];
   race.awarded = undefined;
   recorder?.dispose();
-  race.load(def, TEAMS[garage.index], { laps, difficulty: diffId, compound: tyreId, weather: weatherId, time: timeId, quality: perf.lite ? 'performance' : 'quality', lite: perf.lite });
+  race.load(def, team, { laps: cfg?.laps ?? laps, difficulty: cfg?.difficulty ?? diffId, compound: tyreId, weather: cfg ? 'dry' : weatherId,
+    time: cfg?.time ?? timeId, quality: perf.lite ? 'performance' : 'quality', lite: perf.lite });
+  race.seasonRound = cfg ? cfg.round : null;
+  race.seasonRecorded = false;
   perf.attach(race);
   // Optional per-track extras (bonus modules): ambient sound, event hooks
   trackDetach?.(); trackDetach = null;
@@ -382,6 +389,7 @@ const toGarage = () => {
   setPaused(false);
   skipIntro();
   $('dhud').classList.remove('podium');
+  $('season').classList.add('hidden');
   mode = 'garage';
   $('title').classList.add('hidden');
   $('setup').classList.add('hidden');
@@ -390,7 +398,7 @@ const toGarage = () => {
   $('hud').classList.remove('hidden');
 };
 $('pmGarage').onclick = toGarage;
-$('resGarage').onclick = toGarage;
+$('resGarage').onclick = () => (race?.seasonRound !== null && race?.seasonRound !== undefined ? openSeason() : toGarage());
 $('resAgain').onclick = () => startRace();
 
 function showResults() {
@@ -416,6 +424,14 @@ function showResults() {
   const total = (+store.get('vgp.points', 0) || 0) + (race.awarded === undefined ? earned : 0);
   if (race.awarded === undefined) { store.set('vgp.points', total); race.awarded = earned; }
   $('resPoints').textContent = `+${earned} UPGRADE POINTS · ${total} TOTAL`;
+  // Season round: add the points to the championship (once) and route back to the season screen
+  const inSeason = race.seasonRound !== null && race.seasonRound !== undefined;
+  if (inSeason && !race.seasonRecorded && (me.finished || me.retired)) {
+    season = recordRound(loadSeason(), rows); race.seasonRecorded = true;
+  }
+  if (inSeason && season) $('resSub').textContent += ` · SEASON ROUND ${race.seasonRound + 1}/${season.rounds.length}`;
+  $('resAgain').classList.toggle('hidden', inSeason);
+  $('resGarageLabel').textContent = inSeason ? 'SEASON' : 'GARAGE';
   const rec = getRecord(race.def.id);
   if (recorder?.newBest && rec?.bestLap) $('resSub').textContent += ` · NEW BEST LAP ${fmt(rec.bestLap)}`;
   $('banner').className = 'banner';
@@ -653,6 +669,9 @@ function showTitle() {
   $('title').classList.remove('hidden');
   $('tSetPanel').classList.add('hidden');
   $('tPoints').textContent = (+store.get('vgp.points', 0) || 0).toLocaleString();
+  const ss = loadSeason();
+  $('tSeasonInfo').textContent = !ss ? 'NEW' : ss.done ? 'COMPLETE' : `ROUND ${ss.round + 1}/${ss.rounds.length}`;
+  $('season').classList.add('hidden');
   const lv = upgLevels(); $('tUpgInfo').textContent = `${Object.values(lv).reduce((a, b) => a + b, 0)}/${PARTS.length * MAX_LEVEL}`;
   $('tRaceInfo').textContent = `${TRACKS[trackIndex].name || ''} · ${laps} laps`.replace(/^ · /, '');
 }
@@ -762,3 +781,113 @@ function syncRecords() {
 var recordsReady = true;
 syncPicks();
 window.__app.recorder = () => recorder;
+
+// ---------------- Season ----------------
+let season = loadSeason();
+const seDraft = { laps: 3, difficulty: 'medium', bonus: false };
+const trackName = (id) => TRACKS.find((t) => t.id === id)?.name || id;
+function segButtons(el, items, get, set) {
+  el.querySelectorAll('button').forEach((b) => b.remove());
+  for (const [v, l] of items) {
+    const b = document.createElement('button'); b.textContent = l; b.dataset.v = v;
+    b.classList.toggle('on', get() === v);
+    b.onclick = () => { set(v); renderSeason(); };
+    el.appendChild(b);
+  }
+}
+let abandonArmed = false;
+function renderSeason() {
+  season = loadSeason();
+  const s = season;
+  const fresh = !s;
+  $('seNew').classList.toggle('hidden', !fresh || false);
+  $('seCal').classList.toggle('hidden', fresh);
+  $('seAbandon').classList.toggle('hidden', fresh);
+  $('seAbandon').classList.toggle('warn', abandonArmed);
+  $('seAbandon').firstChild.nodeValue = abandonArmed ? 'Tap again to abandon' : 'Abandon season';
+  const best = bestSeason();
+  if (fresh) {
+    $('seName').textContent = 'NEW SEASON';
+    $('seSub').textContent = best ? `BEST SEASON: P${best.pos} · ${best.points} PTS` : `${TRACKS.filter((t) => ['kestrel', 'harbour', 'pinecrest', 'halo'].includes(t.id)).length + (seDraft.bonus && TRACKS.some((t) => t.id === 'village') ? 1 : 0)} ROUNDS · REAL POINTS`;
+    segButtons($('seLaps'), [[3, '3'], [5, '5'], [7, '7']], () => seDraft.laps, (v) => { seDraft.laps = v; });
+    segButtons($('seDiff'), [['easy', 'EASY'], ['medium', 'MED'], ['hard', 'HARD']], () => seDraft.difficulty, (v) => { seDraft.difficulty = v; });
+    const hasBonus = TRACKS.some((t) => t.id === 'village');
+    $('seBonus').classList.toggle('hidden', !hasBonus);
+    segButtons($('seBonus'), [[false, 'NO'], [true, 'VILLAGE']], () => seDraft.bonus, (v) => { seDraft.bonus = v; });
+    $('seGo').firstChild.textContent = 'START';
+    $('seTable').innerHTML = '';
+    $('seTable').classList.add('hidden');
+    return;
+  }
+  $('seTable').classList.remove('hidden');
+  const team = TEAMS.find((t) => t.id === s.teamId);
+  $('seName').textContent = s.done ? 'SEASON COMPLETE' : `ROUND ${s.round + 1} OF ${s.rounds.length}`;
+  $('seSub').textContent = `${team?.name || ''} · ${s.laps} LAPS · ${s.difficulty.toUpperCase()} RIVALS`;
+  $('seCal').classList.toggle('hidden', !!s.done);
+  if (s.done) {
+    const tbl = standings(s), champ = TEAMS.find((t) => t.id === tbl[0].teamId);
+    const myPos = tbl.findIndex((x) => x.teamId === s.teamId) + 1;
+    $('seSub').textContent = myPos === 1 ? `YOU ARE THE CHAMPION · ${tbl[0].pts} PTS` : `CHAMPION ${champ.driver.toUpperCase()} · YOU FINISHED P${myPos}`;
+  }
+  $('seCal').innerHTML = s.rounds.map((r, k) => {
+    const res = s.results[k];
+    const state = res ? 'done' : k === s.round ? 'next' : '';
+    const info = res ? (res.player ? `P${res.player}` : 'DNF') : k === s.round ? 'NEXT' : '';
+    return `<div class="secal ${state}"><b>R${k + 1}</b><span>${trackName(r.track)}${r.bonus ? ' · BONUS' : ''}${r.time === 'night' ? ' · NIGHT' : ''}</span><small>${info}</small></div>`;
+  }).join('');
+  const table = standings(s), prev = previousStandings(s);
+  $('seTable').innerHTML = `<div class="sethead">DRIVERS' STANDINGS</div>` + table.map((x, k) => {
+    const t = TEAMS.find((tt) => tt.id === x.teamId);
+    const was = prev ? prev.indexOf(x.teamId) : k;
+    const mv = was > k ? '<span class="mv up">▲</span>' : was < k ? '<span class="mv down">▼</span>' : '<span class="mv"></span>';
+    return `<div class="setr${x.teamId === s.teamId ? ' me' : ''}"><span class="p">${k + 1}</span><span class="c" style="background:${hex(t.primary)}"></span>
+      <span>${t.driver.toUpperCase()}</span>${mv}<span class="pts">${x.pts}</span></div>`;
+  }).join('');
+  $('seGo').firstChild.textContent = s.done ? 'NEW' : 'RACE';
+}
+function openSeason() {
+  skipIntro();
+  perf.detach();
+  showUpgrades(false);
+  clearTimeout(resultsTimer);
+  sound.silence();
+  abandonArmed = false;
+  season = loadSeason();
+  $('dhud').classList.add('hidden'); $('dhud').classList.remove('podium');
+  $('results').classList.add('hidden'); $('hud').classList.add('hidden');
+  $('title').classList.add('hidden'); $('setup').classList.add('hidden');
+  $('season').classList.remove('hidden');
+  if (season?.done) {
+    // Season finale: the championship top three on the podium
+    const top = standings(season).slice(0, 3).map((x) => TEAMS.find((t) => t.id === x.teamId));
+    podium.setup(top);
+    mode = 'podium';
+  } else {
+    const r = season ? season.rounds[season.round] : { track: 'kestrel' };
+    setupScene.build(TRACKS.find((t) => t.id === r.track) || TRACKS[0]);
+    mode = 'setup';
+  }
+  renderSeason();
+}
+$('seGo').onclick = () => {
+  sound.unlock();
+  const s = loadSeason();
+  if (!s || s.done) {
+    if (s?.done) clearSeason();
+    season = newSeason({ laps: seDraft.laps, difficulty: seDraft.difficulty, teamId: TEAMS[garage.index].id, teams: TEAMS,
+      withBonus: seDraft.bonus, availableTracks: TRACKS.map((t) => t.id) });
+    openSeason();
+    return;
+  }
+  const r = s.rounds[s.round];
+  startRace({ round: s.round, track: r.track, time: r.time, laps: s.laps, difficulty: s.difficulty, teamId: s.teamId });
+};
+$('seAbandon').onclick = () => {
+  if (!abandonArmed) { abandonArmed = true; renderSeason(); return; }
+  abandonArmed = false; clearSeason(); openSeason();
+};
+$('seGarage').onclick = () => { $('season').classList.add('hidden'); toGarage(); };
+$('seasonBack').onclick = () => { $('season').classList.add('hidden'); showTitle(); };
+$('tSeason').onclick = () => openSeason();
+window.__app.openSeason = openSeason;
+window.__app.season = () => loadSeason();
