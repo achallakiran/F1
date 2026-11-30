@@ -34,6 +34,15 @@
         <path d="M30 22 L42 15 V35 L30 28 Z" fill="currentColor"/>
         <circle cx="13" cy="10" r="3.5" fill="currentColor"/><circle cx="23" cy="10" r="3.5" fill="currentColor"/>
       </symbol>
+      <symbol id="i-photo" viewBox="0 0 48 48">
+        <path d="M6 15 H15 L18 10 H30 L33 15 H42 V38 H6 Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
+        <circle cx="24" cy="26" r="7" fill="none" stroke="currentColor" stroke-width="4"/>
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 48 48"><path d="M12 12 L36 36 M36 12 L12 36" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol>
+      <symbol id="i-replay" viewBox="0 0 48 48">
+        <path d="M11 24 A13 13 0 1 0 18 12.5" fill="none" stroke="currentColor" stroke-width="4.5"/>
+        <path d="M10 6 L20 12 L11 19 Z" fill="currentColor"/><path d="M21 18 L31 24 L21 30 Z" fill="currentColor"/>
+      </symbol>
       <symbol id="i-play" viewBox="0 0 48 48"><path d="M14 8 L40 24 L14 40 Z" fill="currentColor"/></symbol>
       <symbol id="i-restart" viewBox="0 0 48 48">
         <path d="M37 24 A13 13 0 1 1 30 12.5" fill="none" stroke="currentColor" stroke-width="4.5"/>
@@ -163,7 +172,7 @@
     <div id="hud" class="hidden">
       <div class="topbar">
         <button class="chip crumb homebtn" id="homeBtn" aria-label="Title screen"><svg><use href="#i-home"/></svg><span>MENU</span><b>GARAGE</b></button>
-        <div class="chip build">BUILD 0.16 · PHASE 9</div>
+        <div class="chip build">BUILD 0.17 · PHASE 9</div>
       </div>
 
       <div class="teamcard">
@@ -263,6 +272,7 @@
         <div class="pm-title">PAUSED</div>
         <button id="pmResume"><svg><use href="#i-play"/></svg>RESUME</button>
         <button id="pmRestart"><svg><use href="#i-restart"/></svg>RESTART RACE</button>
+        <button id="pmPhoto"><svg><use href="#i-photo"/></svg>PHOTO MODE</button>
         <button id="pmRecover"><svg><use href="#i-recover"/></svg>RESET CAR TO TRACK</button>
         <button id="pmAutoPit"><svg><use href="#i-pit"/></svg>AUTO PIT ON PUNCTURE: <b id="autoPitName">OFF</b></button>
         <button id="pmAssist"><svg><use href="#i-wheel"/></svg>ASSISTS: <b id="assistName">STANDARD</b></button>
@@ -272,10 +282,40 @@
         <button id="pmRetire"><svg><use href="#i-retire"/></svg>RETIRE</button>
         <button id="pmGarage"><svg><use href="#i-garage"/></svg>BACK TO GARAGE</button>
       </div>
+      <div class="replaybar hidden" id="replayBar">
+        <div class="rp-tag"><b>REPLAY</b><span id="rpInfo">LAP 1/3</span><span id="rpCar"></span></div>
+        <div class="rp-row">
+          <button id="rpExit" aria-label="Close replay"><svg><use href="#i-close"/></svg></button>
+          <button id="rpPlay" aria-label="Play or pause"><svg><use href="#i-pause"/></svg></button>
+          <button id="rpSpeed" class="txt">1×</button>
+          <input type="range" id="rpScrub" min="0" max="1000" value="0" aria-label="Replay time">
+          <button id="rpLap" class="txt">LAP ›</button>
+        </div>
+        <div class="rp-row">
+          <button id="rpPrev" aria-label="Car ahead"><svg><use href="#i-prev"/></svg></button>
+          <button id="rpFocus" class="txt wide">VARENNE</button>
+          <button id="rpNext" aria-label="Car behind"><svg><use href="#i-next"/></svg></button>
+          <button id="rpCam" class="txt wide">TV CAMERA</button>
+          <button id="rpPhoto" aria-label="Photo mode"><svg><use href="#i-photo"/></svg></button>
+        </div>
+      </div>
+      <div class="photobar hidden" id="photoBar">
+        <div class="ph-pad" id="phPad"></div>
+        <div class="ph-hint">DRAG TO ORBIT · PINCH OR SCROLL TO ZOOM</div>
+        <div class="ph-row">
+          <button id="phExit" aria-label="Close photo mode"><svg><use href="#i-close"/></svg></button>
+          <button id="phOut" class="txt">−</button>
+          <button id="phIn" class="txt">+</button>
+          <button id="phFilter" class="txt wide">NORMAL</button>
+          <button id="phHide" class="txt">HIDE</button>
+          <button id="phSave" class="save"><svg><use href="#i-photo"/></svg>SAVE</button>
+        </div>
+      </div>
       <div class="results hidden" id="results">
         <div class="res-head"><svg><use href="#i-trophy"/></svg><div><b id="resTitle">RACE RESULT</b><span id="resSub">TRACK · 3 LAPS</span></div></div>
         <div class="res-table" id="resTable"></div>
         <div class="res-foot"><span id="resPoints">+0 UPGRADE POINTS</span>
+          <button id="resReplay"><svg><use href="#i-replay"/></svg>REPLAY</button>
           <button id="resAgain"><svg><use href="#i-restart"/></svg>RACE AGAIN</button>
           <button id="resGarage"><svg><use href="#i-garage"/></svg><span id="resGarageLabel">GARAGE</span></button></div>
       </div>

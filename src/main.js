@@ -268,7 +268,14 @@ function ensureRace() {
   return race;
 }
 
+function clearReplayUi() {
+  if (race) { race.replay = null; race.photo = null; }
+  $('dhud').classList.remove('replay', 'photo');
+  $('replayBar').classList.add('hidden'); $('photoBar').classList.add('hidden');
+  renderer.domElement.style.filter = '';
+}
 function startRace(cfg = null) {
+  clearReplayUi();
   if (cfg && !(cfg.round >= 0)) cfg = null;   // called from click handlers with an event
   skipIntro();
   $('season').classList.add('hidden');
@@ -357,7 +364,7 @@ function setPaused(p) {
   $('pauseMenu').classList.toggle('hidden', !p);
   if (p) syncSettings();
 }
-const togglePause = () => { if ($('results').classList.contains('hidden')) setPaused(!race.paused); };
+const togglePause = () => { if (race?.replay || race?.photo) return; if ($('results').classList.contains('hidden')) setPaused(!race.paused); };
 let toastTimer = 0;
 function showCamToast(name) {
   const el = $('camToast');
@@ -386,6 +393,7 @@ $('pmRecover').onclick = () => { race.physics.recover(); setPaused(false); };
 $('pmRetire').onclick = () => { setPaused(false); race.retire(); };
 $('pmTrack').onclick = () => { trackIndex = (trackIndex + 1) % TRACKS.length; store.set('vgp.track', trackIndex); syncPicks(); startRace(); };
 const toGarage = () => {
+  clearReplayUi();
   clearTimeout(resultsTimer);
   perf.detach();
   trackDetach?.(); trackDetach = null;
@@ -404,6 +412,158 @@ const toGarage = () => {
 $('pmGarage').onclick = toGarage;
 $('resGarage').onclick = () => (race?.seasonRound !== null && race?.seasonRound !== undefined ? openSeason() : toGarage());
 $('resAgain').onclick = () => startRace();
+
+// ---------------- Replay ----------------
+const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function syncReplayUi() {
+  const R = race.replay; if (!R) return;
+  const T = race.tape;
+  $('rpPlay').innerHTML = `<svg><use href="#${R.playing ? 'i-pause' : 'i-play'}"/></svg>`;
+  $('rpSpeed').textContent = `${R.speed}×`;
+  $('rpCam').textContent = race.cameraMode.name;
+  const f = R.focus;
+  $('rpFocus').textContent = profile(f.team).short.toUpperCase();
+  $('rpInfo').textContent = `LAP ${Math.min(race.laps, T.lapAt(R.t))}/${race.laps} · ${fmtT(R.t)}`;
+  $('rpCar').textContent = `P${f.replayPos || f.pos} ${f.team.driver.toUpperCase()}`;
+  if (!scrubbing) $('rpScrub').value = Math.round((R.t / Math.max(1, T.duration)) * 1000);
+}
+let scrubbing = false;
+function openReplay() {
+  if (!race.startReplay()) return;
+  clearTimeout(resultsTimer);
+  $('results').classList.add('hidden');
+  $('dhud').classList.remove('podium');
+  $('dhud').classList.add('replay');
+  $('replayBar').classList.remove('hidden');
+  mode = 'race';
+  perf.attach(race);            // same render level as the race (no sampling while paused)
+  sound.silence();
+  syncReplayUi();
+}
+function closeReplay() {
+  closePhoto();
+  race.stopReplay();
+  $('dhud').classList.remove('replay');
+  $('replayBar').classList.add('hidden');
+  showResults();
+}
+$('resReplay').onclick = openReplay;
+$('rpExit').onclick = closeReplay;
+$('rpPlay').onclick = () => { const R = race.replay; if (R.t >= race.tape.duration - 0.05) race.replaySeek(0); R.playing = !R.playing; syncReplayUi(); };
+$('rpSpeed').onclick = () => { const R = race.replay; R.speed = R.speed === 1 ? 2 : R.speed === 2 ? 0.5 : 1; syncReplayUi(); };
+$('rpCam').onclick = () => { race.replayCycleCam(); syncReplayUi(); };
+$('rpPrev').onclick = () => { race.replayFocus(-1); syncReplayUi(); };
+$('rpNext').onclick = () => { race.replayFocus(1); syncReplayUi(); };
+$('rpLap').onclick = () => {
+  const T = race.tape, R = race.replay;
+  const next = T.laps.find((t) => t > R.t + 0.5);
+  race.replaySeek(next ?? 0); R.playing = true; syncReplayUi();
+};
+$('rpScrub').addEventListener('input', (e) => { scrubbing = true; race.replaySeek(e.target.value / 1000 * race.tape.duration); syncReplayUi(); });
+$('rpScrub').addEventListener('change', () => { scrubbing = false; });
+$('rpPhoto').onclick = () => openPhoto();
+
+// ---------------- Photo mode ----------------
+const FILTERS = [
+  { id: 'normal', name: 'NORMAL', css: '' },
+  { id: 'warm', name: 'WARM', css: 'sepia(.35) saturate(1.3) contrast(1.05)' },
+  { id: 'bw', name: 'BLACK & WHITE', css: 'grayscale(1) contrast(1.2)' },
+  { id: 'vivid', name: 'VIVID', css: 'saturate(1.6) contrast(1.12)' },
+];
+let photoFilter = 0, photoFrom = null;
+function openPhoto() {
+  photoFrom = race.replay ? 'replay' : 'pause';
+  if (race.replay) race.replay.playing = false;
+  race.startPhoto();
+  perf.detach();                // full resolution for pictures
+  $('pauseMenu').classList.add('hidden');
+  $('dhud').classList.add('photo');
+  $('photoBar').classList.remove('hidden', 'bare');
+  setFilter(photoFilter);
+}
+function closePhoto() {
+  if (!race?.photo) return;
+  race.stopPhoto();
+  setFilter(0, true);
+  $('dhud').classList.remove('photo');
+  $('photoBar').classList.add('hidden');
+  if (photoFrom === 'replay') { perf.attach(race); syncReplayUi(); }
+  else $('pauseMenu').classList.remove('hidden');
+}
+function setFilter(k, keep) {
+  if (!keep) photoFilter = k;
+  renderer.domElement.style.filter = FILTERS[k].css;
+  $('phFilter').textContent = FILTERS[photoFilter].name;
+}
+$('pmPhoto').onclick = openPhoto;
+$('phExit').onclick = closePhoto;
+$('phFilter').onclick = () => setFilter((photoFilter + 1) % FILTERS.length);
+$('phIn').onclick = () => { race.photo.dist = Math.max(3, race.photo.dist * 0.8); };
+$('phOut').onclick = () => { race.photo.dist = Math.min(40, race.photo.dist * 1.25); };
+$('phHide').onclick = () => $('photoBar').classList.add('bare');
+$('phSave').onclick = () => { photoShot = true; };
+{
+  const pad = $('phPad'), pts = new Map();
+  let pinch = 0;
+  pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+  pad.addEventListener('pointermove', (e) => {
+    const P = race?.photo, o = pts.get(e.pointerId); if (!P || !o) return;
+    const s = viewport.scale || 1;
+    if (pts.size === 1) {
+      P.yaw -= (e.clientX - o.x) / s * 0.008;
+      P.pitch = Math.max(-0.05, Math.min(1.35, P.pitch + (e.clientY - o.y) / s * 0.006));
+    }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) P.dist = Math.max(3, Math.min(40, P.dist * pinch / d));
+      pinch = d;
+    }
+  });
+  const up = (e) => { pts.delete(e.pointerId); pinch = 0; };
+  pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+  // tap the picture to bring the buttons back after HIDE
+  pad.addEventListener('click', () => { if ($('photoBar').classList.contains('bare') && !pts.size) $('photoBar').classList.remove('bare'); });
+  pad.addEventListener('wheel', (e) => { const P = race?.photo; if (!P) return; e.preventDefault(); P.dist = Math.max(3, Math.min(40, P.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: false });
+}
+// Save: copy the frame right after it is drawn (no preserveDrawingBuffer needed)
+let photoShot = false;
+function capturePhoto() {
+  photoShot = false;
+  const src = renderer.domElement;
+  const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+  const ctx = cv.getContext('2d');
+  ctx.drawImage(src, 0, 0);
+  if (photoFilter) {
+    const img = ctx.getImageData(0, 0, cv.width, cv.height), d = img.data, f = FILTERS[photoFilter].id;
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      const l = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (f === 'bw') { r = g = b = (l - 128) * 1.2 + 128; }
+      else if (f === 'warm') { r = r * 1.1 + 12; g = g * 1.02 + 4; b = b * 0.84; }
+      else if (f === 'vivid') { r = l + (r - l) * 1.6; g = l + (g - l) * 1.6; b = l + (b - l) * 1.6; r = (r - 128) * 1.1 + 128; g = (g - 128) * 1.1 + 128; b = (b - 128) * 1.1 + 128; }
+      d[i] = r; d[i + 1] = g; d[i + 2] = b;     // Uint8ClampedArray clamps
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  // small watermark
+  ctx.font = `italic 800 ${Math.round(cv.height * 0.03)}px system-ui, sans-serif`;
+  ctx.fillStyle = 'rgba(255,255,255,.8)';
+  ctx.fillText('VOXEL GP', cv.width * 0.025, cv.height * 0.96);
+  const name = `voxelgp-${race.def.id}-${Date.now()}.png`;
+  cv.toBlob(async (blob) => {
+    if (!blob) return;
+    const file = new File([blob], name, { type: 'image/png' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Voxel GP' }); return; }
+    } catch { /* share cancelled: fall back to download */ }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }, 'image/png');
+  const fl = $('phSave'); fl.textContent = 'SAVED'; setTimeout(() => { fl.innerHTML = '<svg><use href="#i-photo"/></svg>SAVE'; }, 1200);
+  window.__lastPhoto = cv;
+}
+
 
 function showResults() {
   const rows = race.results();
@@ -642,6 +802,8 @@ function frame() {
     const { w, h } = viewport.size;
     speedLines.draw(Math.min(0.9, amt), w, h);
     race.render();
+    if (photoShot) capturePhoto();
+    if (race.replay && (hudTick === 0)) syncReplayUi();
   }
   requestAnimationFrame(frame);
 }
@@ -670,6 +832,7 @@ function skipIntro() {
   document.querySelector('.ada-intro')?.remove();
 }
 function showTitle() {
+  clearReplayUi();
   skipIntro();
   perf.detach();
   mode = 'title';
@@ -858,6 +1021,7 @@ function renderSeason() {
   $('seGo').firstChild.textContent = s.done ? 'NEW' : 'RACE';
 }
 function openSeason() {
+  clearReplayUi();
   skipIntro();
   perf.detach();
   showUpgrades(false);
@@ -932,3 +1096,8 @@ function seasonNemesis(s) {
   }
   return best && { teamId: best.teamId, gap: best.gap };
 }
+
+window.__app.openReplay = openReplay;
+window.__app.closeReplay = closeReplay;
+window.__app.openPhoto = openPhoto;
+window.__app.closePhoto = closePhoto;

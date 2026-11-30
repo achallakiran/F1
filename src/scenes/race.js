@@ -10,6 +10,7 @@ import { VoxelParticles, SkidMarks } from '../fx/effects.js';
 import { computeRacingLine, computeSpeedPlan } from '../race/racingLine.js';
 import { profile, pronoun as pronounOf } from '../race/personality.js';
 import { AIDriver, DIFFICULTY } from '../race/ai.js';
+import { RaceTape } from '../race/replay.js';
 import { TEAMS } from '../cars/teams.js';
 import { CarCondition, COMPOUND } from '../race/condition.js';
 import { PitRun, PitCrew, lineDistance } from '../race/pit.js';
@@ -30,6 +31,9 @@ export const CAMERAS = [
   { id: 'tv', name: 'TV CAMERA' },
   { id: 'top', name: 'TOP DOWN' },
 ];
+// Replay cameras (TV trackside first) and the photo-mode orbit camera
+export const REPLAY_CAMS = [CAMERAS[3], CAMERAS[0], CAMERAS[1], CAMERAS[2]];
+const PHOTO_CAM = { id: 'photo', name: 'PHOTO' };
 
 const WHEELS = [
   { id: 'fl', p: new THREE.Vector3(-0.85, 0.02, -1.6), rear: false },
@@ -87,7 +91,13 @@ export class RaceScene {
   on(evt, fn) { (this.listeners[evt] ||= []).push(fn); }
   emit(evt, ...a) { for (const fn of this.listeners[evt] || []) fn(...a); }
 
-  get cameraMode() { return CAMERAS[this.camIndex]; }
+  get cameraMode() {
+    if (this.photo) return PHOTO_CAM;
+    if (this.replay) return REPLAY_CAMS[this.replay.cam];
+    return CAMERAS[this.camIndex];
+  }
+  // The car the camera follows (replays can follow any car)
+  get focus() { return this.replay?.focus || this.player; }
   cycleCamera() {
     this.camIndex = (this.camIndex + 1) % CAMERAS.length;
     store.set('vgp.cam', this.cameraMode.id);
@@ -215,6 +225,8 @@ export class RaceScene {
     this.raceTime = 0;
     this.started = false;
     this.nemesis = null;                 // set by the season screen (teamId, points gap)
+    this.tape = new RaceTape(this);
+    this.replay = null; this.photo = null;
     this.rv = { next: 0, tick: 0, closing: {}, lastNemAhead: null, intro: false, said: {} };
     this.leaderTimes = new Map();
     this.lights = { t: 0, phase: 'on', lit: 0 };
@@ -568,7 +580,60 @@ export class RaceScene {
     this.trackLimits(dt);
     this.sortPositions();
     this.rivalTick(dt);
+    this.tape.record();
   }
+
+  // ---------------- replay ----------------
+  startReplay() {
+    if (!this.tape?.len) return false;
+    for (const c of this.cars) {
+      c.model.repair(); c.model.setPuncture(-1); c.model.setWheelsVisible(true); c.model.lift(0);
+      if (c.crew) { c.crew.dispose(); c.crew = null; }
+    }
+    this.smoke.clear(); this.debris.clear(); this.sparks.clear(); this.skids.clear(); this.spray.clear();
+    this.flag.visible = false;
+    this.replay = { t: 0, playing: true, speed: 1, cam: 0, focus: this.player };
+    this.tvAnchor = null; this.snapCamera = true;
+    return true;
+  }
+  stopReplay() { this.replay = null; this.photo = null; }
+  replaySeek(t) {
+    const R = this.replay; if (!R) return;
+    R.t = Math.max(0, Math.min(this.tape.duration, t));
+    this.tvAnchor = null; this.snapCamera = true;
+  }
+  replayCycleCam() {
+    const R = this.replay; R.cam = (R.cam + 1) % REPLAY_CAMS.length;
+    this.tvAnchor = null; this.blendT = 0.5;
+    return REPLAY_CAMS[R.cam];
+  }
+  replayFocus(step) {
+    const R = this.replay;
+    const order = this.cars.filter((c) => c.model.root.visible || c === R.focus).sort((a, b) => (a.replayPos || 99) - (b.replayPos || 99));
+    const k = order.indexOf(R.focus);
+    R.focus = order[(k + step + order.length) % order.length];
+    this.tvAnchor = null; this.snapCamera = true;
+    return R.focus;
+  }
+  updateReplay(dt) {
+    const R = this.replay, T = this.tape;
+    const adv = R.playing && !this.photo ? dt * R.speed : 0;
+    if (adv) { R.t += adv; if (R.t >= T.duration) { R.t = T.duration; R.playing = false; } }
+    T.apply(R.t);
+    for (const c of this.cars) c.physics.distance += Math.max(0, c.physics.speed) * adv;
+    this.time += adv;
+    // leader has finished: chequered flag out
+    this.flag.visible = T.lapAt(R.t) >= this.laps && this.cars.some((c) => c.finishTime && R.t >= c.finishTime);
+    this.place(dt);
+    this.smoke.update(dt); this.debris.update(dt); this.sparks.update(dt); this.spray.update(dt);
+  }
+
+  // ---------------- photo mode ----------------
+  startPhoto() {
+    this.photo = { yaw: 0.6, pitch: 0.22, dist: 7.5 };
+    this.snapCamera = true;
+  }
+  stopPhoto() { this.photo = null; this.tvAnchor = null; this.snapCamera = true; this.blendT = 0; }
 
   // ---- rival team radio ----
   rivalSay(text, important = false, key = null) {
@@ -913,7 +978,7 @@ export class RaceScene {
 
   place(dt) {
     for (const c of this.cars) this.poseCar(c, dt);
-    const pc = this.player, p = pc.physics, t = this.track, j = p.j ?? p.i;
+    const pc = this.focus, p = pc.physics, t = this.track, j = p.j ?? p.i;
     const mode = this.cameraMode.id;
     const cu = new THREE.Vector3(0, 1, 0).applyQuaternion(pc.q);
     const cf = new THREE.Vector3(0, 0, -1).applyQuaternion(pc.q);
@@ -935,6 +1000,17 @@ export class RaceScene {
       look = want.clone().addScaledVector(cf, 30).addScaledVector(cu, -1.0);
       up = cu.clone();
       rate = 60; fovAdd = 6; near = 0.05;
+    } else if (mode === 'photo') {
+      // Free orbit around the car: yaw 0 = straight behind
+      const P = this.photo;
+      const back = cf.clone().setY(0).normalize().negate();
+      const side = new THREE.Vector3(-back.z, 0, back.x);
+      const dir = back.multiplyScalar(Math.cos(P.yaw)).addScaledVector(side, Math.sin(P.yaw)).multiplyScalar(Math.cos(P.pitch));
+      dir.y = Math.sin(P.pitch);
+      look = pos.clone().addScaledVector(UP, 0.6);
+      want = look.clone().addScaledVector(dir, P.dist);
+      up = UP.clone();
+      rate = 60; fovAdd = -6;
     } else if (mode === 'tv') {
       const a = this.tvAnchor;
       const ahead = a ? (a.x - pos.x) * cf.x + (a.z - pos.z) * cf.z : 0;
@@ -958,7 +1034,7 @@ export class RaceScene {
     }
 
     let k;
-    if (this.snapCamera || mode === 'tv') k = 1;
+    if (this.snapCamera || mode === 'tv' || mode === 'photo') k = 1;
     else if (this.blendT > 0) { this.blendT -= dt; k = 1 - Math.exp(-dt * 6); }
     else k = mode === 'cockpit' ? 1 : 1 - Math.exp(-dt * rate);
     this.camPos.lerp(want, k); this.camLook.lerp(look, k);
@@ -971,11 +1047,11 @@ export class RaceScene {
     }
     const sp = Math.max(0, p.speed);
     const shake = p.kerbHit * 0.05 + p.hitWall * 0.22 + p.bottoming * 0.08 + (sp > 60 ? (sp - 60) / 30 * 0.012 : 0);
-    const sh = mode === 'top' || mode === 'tv' ? shake * 0.3 : shake;
+    const sh = mode === 'photo' || this.replay ? 0 : mode === 'top' || mode === 'tv' ? shake * 0.3 : shake;
     this.camera.position.copy(this.camPos).add(new THREE.Vector3((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh));
     this.camera.up.copy(this.camUp);
     this.camera.lookAt(this.camLook);
-    const fov = (portrait ? 74 : 60) + fovAdd + (mode === 'top' || mode === 'tv' ? 0 : Math.min(12, sp / 8));
+    const fov = (portrait ? 74 : 60) + fovAdd + (mode === 'top' || mode === 'tv' || mode === 'photo' ? 0 : Math.min(12, sp / 8));
     if (Math.abs(this.camera.fov - fov) > 0.05 || this.camera.near !== near) {
       this.camera.fov = fov; this.camera.near = near; this.camera.updateProjectionMatrix();
     }
@@ -993,6 +1069,8 @@ export class RaceScene {
   }
 
   update(dt, input) {
+    if (this.replay) { this.updateReplay(dt); return; }
+    if (this.photo) { this.place(0); return; }
     if (this.paused) return;
     this.step(dt, input);
     this.place(dt);
@@ -1003,7 +1081,7 @@ export class RaceScene {
   tunnelDepth() {
     const T = this.def?.tunnel;
     if (!T || !this.player) return 0;
-    const m = this.player.physics.i * this.track.spacing;
+    const m = this.focus.physics.i * this.track.spacing;
     const k = Math.min(m - T.from, T.to - m) / 25;
     return Math.max(0, Math.min(1, k + 0.4));
   }

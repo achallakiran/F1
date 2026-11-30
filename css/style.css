@@ -523,3 +523,34 @@ svg { width: 1em; height: 1em; display: block; }
 .rivalcard .nem { background: #ff4a3a; color: #fff; margin-left: 6px; }
 .portrait .rivalcard { left: 20px; top: 346px; width: 300px; }
 .setr .sty { font-size: 11px; letter-spacing: .12em; color: var(--dim); margin-left: 8px; }
+
+/* ---------------- Replay + photo mode ---------------- */
+#dhud.replay > *:not(#replayBar):not(#photoBar) { display: none !important; }
+#dhud.photo > *:not(#photoBar) { display: none !important; }
+.replaybar, .photobar { position: absolute; inset: 0; pointer-events: none; }
+.replaybar.hidden, .photobar.hidden { display: none; }
+.rp-tag { position: absolute; left: 24px; top: 22px; display: flex; gap: 12px; align-items: center; padding: 8px 16px; background: rgba(12,14,18,.7);
+  border-left: 6px solid #ff3b3b; font-size: 16px; letter-spacing: .12em; }
+.rp-tag b { color: #ff3b3b; font-style: italic; font-size: 20px; letter-spacing: .08em; }
+.rp-tag b::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #ff3b3b; margin-right: 8px; animation: rpblink 1.2s infinite; }
+@keyframes rpblink { 50% { opacity: .2; } }
+.rp-tag span { color: rgba(255,255,255,.85); }
+.rp-row, .ph-row { position: absolute; left: 24px; right: 24px; display: flex; gap: 8px; align-items: center; pointer-events: none; }
+.rp-row:nth-of-type(2) { bottom: 92px; }
+.rp-row:nth-of-type(3) { bottom: 26px; }
+.rp-row button, .ph-row button { pointer-events: auto; min-width: 58px; height: 56px; padding: 0 12px; border: 0; background: rgba(12,14,18,.72); color: #fff;
+  font: 800 17px/1 system-ui, sans-serif; letter-spacing: .08em; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.rp-row button svg, .ph-row button svg { width: 26px; height: 26px; }
+.rp-row button.wide, .ph-row button.wide { min-width: 150px; }
+.rp-row input[type=range] { pointer-events: auto; flex: 1; height: 56px; accent-color: #ff3b3b; background: transparent; }
+.ph-row { bottom: 26px; justify-content: center; }
+.ph-row .save { background: #f2c014; color: #111; padding: 0 22px; }
+.ph-pad { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
+.ph-hint { position: absolute; left: 0; right: 0; top: 26px; text-align: center; font-size: 13px; letter-spacing: .2em; color: rgba(255,255,255,.75);
+  text-shadow: 0 1px 3px #000; pointer-events: none; }
+.photobar.bare .ph-row, .photobar.bare .ph-hint { display: none; }
+.portrait .rp-row:nth-of-type(2) { bottom: 110px; }
+.portrait .rp-row:nth-of-type(3) { bottom: 36px; }
+.portrait .rp-row button.wide { min-width: 0; flex: 1; }
+.portrait .ph-row { flex-wrap: wrap; bottom: 36px; }
+.res-foot #resReplay { }

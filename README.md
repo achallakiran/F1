@@ -4,7 +4,13 @@ A voxel-style F1 racer for mobile and desktop browsers, built with Three.js and 
 
 **Play:** https://achallakiran.github.io/F1/
 
-## Status: Phase 9.4 rival personalities (build 0.16)
+## Status: Phase 9.5 replays and photo mode (build 0.17)
+
+- REPLAY on the results screen: the whole race, every car, with TV trackside, chase, high chase and cockpit cameras. Play/pause, 1× / 2× / 0.5×, a timeline to scrub, LAP › to jump to the next lap, and ‹ › to follow any car.
+- Photo mode from the pause menu or the replay: drag to orbit the car, pinch or scroll (or − / +) to move closer, filters Normal / Warm / Black & White / Vivid, HIDE for a clean screen (tap to bring the buttons back), SAVE shares the picture on phones or downloads it on desktop.
+- Replays stay in memory only (about 0.2 MB per lap) and are gone when the next race starts.
+
+## Phase 9.4 rival personalities (build 0.16)
 
 - Every rival has a racing style: Aggressive (Marsh, Okoye), Defender (Varenne, Duarte), Smooth (Reiter, Holmström), Rookie (Tanabe, Raman), Veteran (Quintero, Ekdahl). The style changes how they pass, defend, make mistakes, start and pick tyres, inside the chosen difficulty.
 - Defenders (and sometimes others) move across once per straight to cover the inside of the next corner when you are right behind them.
