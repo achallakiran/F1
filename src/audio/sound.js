@@ -121,6 +121,8 @@ export class Sound {
   }
 
   // ---- events ----
+  // Metal-on-barrier grind, repeated while scraping
+  scrape(k) { this.burst('bandpass', 1800 + k * 1400, 0.16, 0.12 + k * 0.12, 700); }
   impact(strength) { this.burst('lowpass', 400, 0.35, Math.min(1, 0.3 + strength * 0.05)); this.burst('bandpass', 2500, 0.25, Math.min(0.5, strength * 0.03), 900); }
   crack() { this.burst('highpass', 3000, 0.18, 0.6); }
   lightBeep() { this.beep(660, 0.18, 0.2); }

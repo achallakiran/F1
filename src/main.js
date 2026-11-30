@@ -245,6 +245,7 @@ function ensureRace() {
     if (kind === 'roar') sound.roar(arg);
     else if (kind === 'cheer') sound.roar(0.5);
     else if (kind === 'impact') sound.impact(arg);
+    else if (kind === 'scrape') sound.scrape?.(arg);
     else if (kind === 'crack') sound.crack();
     else if (kind === 'gasp') sound.gasp();
     else if (kind === 'wheelgun') sound.wheelGun();

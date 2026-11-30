@@ -359,6 +359,10 @@ export class RaceScene {
     for (const c of this.cars) {
       const p = c.physics;
       if (p.hitWall > 0.8 && p.speed > 10) this.incident(c, 'hit');
+      // Continuous scraping: a grinding sound while the car rides the wall
+      if (c.isPlayer && p.scraping && p.speed > 8 && (!c.scrapeCD || this.time > c.scrapeCD)) {
+        c.scrapeCD = this.time + 0.18; this.emit('sfx', 'scrape', Math.min(1, p.speed / 60));
+      }
       if (p.hitWall > 0.4 && (c.isPlayer || c.model.root.position.distanceTo(this.camera.position) < 60)) {
         if (!c.sfxCD || this.time > c.sfxCD) { c.sfxCD = this.time + 0.5; this.emit('sfx', 'impact', p.hitWall * 10); }
       }

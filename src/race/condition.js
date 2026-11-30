@@ -105,10 +105,10 @@ export class CarCondition {
       const { speed, kind, side } = p.impact;
       p.impact = null;
       this.impactCD = 0.8;
-      if (kind === 'wall' && speed > 10) {
+      if (kind === 'wall' && speed > 8.5) {
         const s = side > 0 ? 1 : 0;
         const before = this.fw[s];
-        this.fw[s] = clamp(this.fw[s] + (speed - 10) / 12, 0, 1);
+        this.fw[s] = clamp(this.fw[s] + (speed - 8.5) / 12, 0, 1);
         if (before < 0.5 && this.fw[s] >= 0.5) this.emit('wing', { side: s });
         if (speed > 17 && this.puncture < 0 && this.rnd() < 0.3) this.setPuncture(side > 0 ? (this.rnd() < 0.5 ? 1 : 3) : (this.rnd() < 0.5 ? 0 : 2));
       } else if (kind === 'nose' && speed > 8) {

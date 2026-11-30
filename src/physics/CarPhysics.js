@@ -43,6 +43,7 @@ export class CarPhysics {
     this.surface = SURF.ROAD;
     this.gear = 1; this.rpm = 4000; this.shiftT = 0;
     this.lateralG = 0; this.slip = 0; this.drift = 0; this.lockup = 0;
+    this.scrape = 0;
     this.hitWall = 0; this.wallSide = 0; this.kerbHit = 0; this.bottoming = 0; this.light = 0;
     this.brakeHeat = 0; this.input = { throttle: 0, brake: 0, steer: 0 };
     this.tow = 0; this.dirty = 0;
@@ -183,6 +184,8 @@ export class CarPhysics {
     const d = ex * rX + ez * rZ;
     const limR = t.right.barrier[j] - HALF_WIDTH, limL = -(t.left.barrier[j] - HALF_WIDTH);
     this.hitWall = Math.max(0, this.hitWall - dt * 2);
+    this.scrape = Math.max(0, this.scrape - dt * 1.5);
+    let scraping = false;
     if (d > limR || d < limL) {
       const lim = d > limR ? limR : limL;
       this.x -= rX * (d - lim); this.z -= rZ * (d - lim);
@@ -191,14 +194,22 @@ export class CarPhysics {
         // Slide along the wall: cancel the inward speed (tiny rebound) and lose
         // speed by how square the hit was, so a glancing touch costs little.
         this.vx -= rX * vn * 1.08; this.vz -= rZ * vn * 1.08;
-        const loss = Math.min(0.5, Math.abs(vn) / 30);
+        const loss = Math.min(0.55, Math.abs(vn) / 20);
         this.vx *= 1 - loss; this.vz *= 1 - loss;
         this.hitWall = Math.max(this.hitWall, Math.min(1, Math.abs(vn) / 10 + 0.2));
         this.wallSide = Math.sign(d);
+        scraping = true;
+        // Staying on the wall gets expensive: scrape drag grows with contact time
+        // (a touch costs a little, riding the wall for a second costs about half the speed)
+        this.scrape = Math.min(1.5, this.scrape + dt * 2.5);
+        const soft = this.assist === ASSIST.high ? 0.6 : 1;
+        const drag = dt * (0.25 + 0.55 * Math.min(1, this.scrape)) * soft;
+        this.vx *= 1 - drag; this.vz *= 1 - drag;
         if (!this.impact || this.impact.speed < Math.abs(vn)) this.impact = { speed: Math.abs(vn), kind: 'wall', side: Math.sign(d) };
         this.drift = 0;
       }
     }
+    this.scraping = scraping;
     this.speed = this.vx * nfx + this.vz * nfz;
     this.y = t.surfaceY(j, d) + (this.surface === SURF.KERB ? 0.05 * Math.sin(this.distance * 7) : 0);
     this.j = j;
